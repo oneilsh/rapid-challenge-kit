@@ -56,8 +56,7 @@ def test_report_has_pooled_metrics_and_masks_small_disease_rows():
     pred, labels, dis = _holdout()
     rep = score.score_report(pred, labels, dis)
     assert "AUPRC" in rep and "Brier" in rep and "95% CI" in rep
-    small_row = next(l for l in rep.splitlines() if "Small disease" in l)
-    assert small_row == "| Small disease | — |"
+    assert "Small disease" not in rep        # 3 persons: not even named
     big_row = next(l for l in rep.splitlines() if "Big disease" in l)
     assert "—" not in big_row and big_row.count("|") == 3
 
@@ -82,3 +81,11 @@ def test_report_suppresses_both_wear_bins_when_one_is_small():
     assert "<20" in b1
     pooled_days = len(labels)
     assert f"{pooled_days - 5:,}" not in b2                   # would back out the small bin
+
+
+def test_diseases_with_fewer_than_20_persons_are_not_named():
+    """Naming a disease present in the scored set says at least one person has it."""
+    pred, labels, dis = _holdout(small_disease=19)
+    assert "Small disease" not in score.score_report(pred, labels, dis)
+    pred, labels, dis = _holdout(small_disease=20)
+    assert "| Small disease | " in score.score_report(pred, labels, dis)

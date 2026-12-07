@@ -6,7 +6,8 @@ before the prediction date).
 The report masks every count (1–19 -> "<20"). A row shows AUPRC only with >= MIN_PERSONS
 persons and >= MIN_POS positives. The two wear bins split the pooled person-days, so when
 one bin's count is masked the other bin's count in that column is shown as "—" (it would
-back out the masked one). Disease rows show AUPRC only, no counts, for the same reason.
+back out the masked one). Disease rows show AUPRC only, no counts, for the same reason, and only diseases with
+>= MIN_PERSONS persons are named at all (naming one says someone has it).
 """
 from __future__ import annotations
 
@@ -99,8 +100,11 @@ def score_report(pred: pd.DataFrame, labels: pd.DataFrame, diseases: pd.DataFram
     for name, pids in (diseases.groupby("disease_name")["person_id"]
                        .apply(set).sort_index().items()):
         sub = df[df["person_id"].isin(pids)]
-        lines.append(f"| {name} | {_auprc_cell(sub, _counts(sub))} |")
+        c = _counts(sub)
+        if c["persons"] >= MIN_PERSONS:          # naming a disease says someone has it
+            lines.append(f"| {name} | {_auprc_cell(sub, c)} |")
     lines += ["", f"Counts 1–19 show as <20. AUPRC needs ≥ {MIN_PERSONS} persons and "
-              f"≥ {MIN_POS} positives. Disease rows show no counts: they nearly split the "
-              "pooled row, so their counts could back out a masked one."]
+              f"≥ {MIN_POS} positives. Only diseases with ≥ {MIN_PERSONS} persons here are "
+              "listed, and without counts: they nearly split the pooled row, so their "
+              "counts could back out a masked one."]
     return "\n".join(lines) + "\n"

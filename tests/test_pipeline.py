@@ -45,4 +45,4 @@ def test_derive_baseline_validate_score(tmp_path, monkeypatch):
     assert len(ok) == len(dates) and np.isfinite(ok["probability"]).all()
     rep = score.score_report(ok, pd.read_parquet(hold / "labels.parquet"),
                              pd.read_parquet(hold / "diseases.parquet"), n_boot=10)
-    assert "| all | <20 |" in rep and "disease A" in rep
+    assert "| all | <20 |" in rep and "disease A" not in rep   # 2 persons: not named
