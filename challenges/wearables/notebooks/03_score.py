@@ -28,12 +28,13 @@
 holdout = ""          # holdout version folder (RUNS_DIR/organizer/derived/<cdr>/<version>)
 submission_nb = ""    # default: the repo's baseline submission notebook
 requirements = ""     # default: the baseline's requirements.txt
-model_dir = ""
+model_dir = ""         # default: RUNS_DIR/teams/baseline/<train version>/model
 max_tb = 1.0
 run_dir = ""
 
 # %%
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -41,17 +42,21 @@ from pathlib import Path
 import pandas as pd
 
 from challenges.wearables import score
+from kit.aou import workspace_env
 from kit.notebooks import REPO, run_notebook
 from kit.runs import read_manifest
 from kit.validate import validate_predictions
 
-assert holdout and model_dir and run_dir, "set holdout, model_dir and run_dir"
+assert holdout and run_dir, "set holdout and run_dir"
+workspace_env()                       # loads RUNS_DIR from .workspace_env if needed
 holdout, run_dir = Path(holdout), Path(run_dir)
 wear = REPO / "challenges" / "wearables"
 submission_nb = Path(submission_nb or wear / "notebooks" / "02_baseline_submission.py")
 requirements = Path(requirements or wear / "submission" / "requirements.txt")
 manifest = read_manifest(holdout)
 assert manifest["side"] == "holdout", f"{holdout} is not a holdout version"
+model_dir = Path(model_dir or Path(os.environ["RUNS_DIR"]) / "teams" / "baseline"
+                 / manifest["train_version"] / "model")
 
 # %%
 subprocess.run([sys.executable, "-m", "pip", "install", "--user", "-q", "-r",

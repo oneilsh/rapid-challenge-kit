@@ -1,0 +1,65 @@
+# Derived tables (wearables challenge)
+
+Built by `challenges/wearables/notebooks/01_derive.py` (`make derive`, `make
+derive-holdout`), logic in `challenges/wearables/derive.py` and `sql.py`.
+
+## Folders and versions
+
+| side | folder | who reads it |
+|---|---|---|
+| train | `RUNS_DIR/challenge/derived/<cdr dataset>/<version>/` | teams |
+| holdout | `RUNS_DIR/organizer/derived/<cdr dataset>/<version>/` | organizers only |
+
+Each version folder holds one `<table>.parquet` per table and a `manifest.json`: side,
+version, the train version a holdout extends, cutoff, CDR, data end, commit, Mondo
+release, disease scope, rule constants, creation time. A version is never overwritten: a
+build refuses an existing name before querying, and a failed build removes its own
+folder. A holdout build needs a train version with the same cutoff.
+
+The derive runs in two steps, as the real challenge will: the train side first (what V9
+would show teams), the holdout later (what V10 would add).
+
+## Definitions
+
+- **Cohort.** A diagnosis under the Mondo autoimmune subtree (`MONDO:0007179`) tagged rare
+  by Orphanet, GARD, NORD or Mondo, mapped by the node's own standard SNOMED concept and
+  its OMOP descendants (the audits' `--exact`), and at least one Fitbit day. Mondo release
+  `2026-06-02`.
+- **Fitbit day.** A day with a row in any Fitbit daily summary (`activity_summary`,
+  `heart_rate_summary`, `sleep_daily_summary`).
+- **First diagnosis.** Per disease, the earliest condition date; pooled, the earliest
+  across the person's diseases.
+- **Episode.** ED or inpatient visit starts no more than 7 days apart. An inpatient visit
+  counts only as part of a stay: a visit ending after the day it starts, or inpatient
+  visits on consecutive days. Episodes that are then neither ED nor inpatient are dropped.
+  The episode's date is its first day.
+- **Prediction date.** A day strictly after the first diagnosis with at least 14 Fitbit
+  days in the 30 days before it (d−30 … d−1). Dates inside an ongoing episode are kept.
+- **Label.** 1 if an episode starts on days d … d+29.
+- **Cutoff.** 2023-10-01, the V8 data cutoff.
+  - Train: rows dated before the cutoff only; persons diagnosed and wearing before it;
+    prediction dates up to cutoff − 30 days, so no label looks past it.
+  - Holdout: every person and row; prediction dates from the cutoff to data end − 29
+    days, where data end is the last visit date in the CDR (not in the future).
+
+## Tables
+
+| table | side | one row per | columns |
+|---|---|---|---|
+| `cohort` | train | person | person_id, first_dx_date, first_fitbit_date |
+| `diseases` | train | person × disease | person_id, mondo_id, disease_name, first_dx_date |
+| `episodes` | train | episode | person_id, episode_start, is_ed, is_inpatient |
+| `prediction_dates` | train | person-day | person_id, prediction_date, wear_days_30 |
+| `labels` | train | person-day | person_id, prediction_date, label |
+| `cohort` | holdout | person | person_id, first_dx_date, first_fitbit_date, known |
+| `diseases` | holdout | person × disease | as train |
+| `prediction_dates` | holdout | person-day | person_id, prediction_date |
+| `labels` | holdout | person-day | person_id, prediction_date, label, wear_days_30 |
+
+`known` = diagnosed and wearing before the cutoff (would have been in the earlier
+release). Dates are Parquet `date32`; person_id is int64.
+
+## Smoke runs
+
+`make smoke` builds both sides for the lowest 50 person_ids under `RUNS_DIR/smoke/`, with
+versions named `smoke-<time>`.
