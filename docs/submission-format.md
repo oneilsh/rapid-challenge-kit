@@ -28,6 +28,19 @@ format; this is the first cut.
 A submission may read only data dated before each prediction date, and only its declared
 data types.
 
+## The baseline's inputs
+
+- Steps: `activity_summary.steps`, summed per person-day.
+- Resting heart rate: the first of `activity_summary.resting_heart_rate` and
+  `heart_rate_summary.resting_heart_rate` that exists in the CDR (values above 0),
+  averaged per person-day. If neither exists the baseline runs on steps alone, and
+  `make baseline` prints `[baseline] resting heart rate: none (steps only)`. Note that
+  `heart_rate_summary`'s min and max columns are Fitbit zone limits, not measured heart
+  rates, so they can't stand in. The proposal's fallback, a median daytime heart rate
+  from `heart_rate_minute_level`, is large to scan and waits until the first run shows
+  whether it's needed.
+- The column chosen at training is saved in `model.json` and reused at scoring.
+
 ## Output
 
 Parquet with exactly three columns: `person_id` (integer), `prediction_date` (date),

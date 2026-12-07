@@ -6,7 +6,7 @@ before the prediction date).
 The report masks every count (1–19 -> "<20"). A row shows AUPRC only with >= MIN_PERSONS
 persons and >= MIN_POS positives. The two wear bins split the pooled person-days, so when
 one bin's count is masked the other bin's count in that column is shown as "—" (it would
-back out the masked one).
+back out the masked one). Disease rows show AUPRC only, no counts, for the same reason.
 """
 from __future__ import annotations
 
@@ -86,11 +86,6 @@ def score_report(pred: pd.DataFrame, labels: pd.DataFrame, diseases: pd.DataFram
                      f"of each).")
     lines += ["", "| group | persons | person-days | positive | AUPRC |",
               "|---|---|---|---|---|", _row("all", c, _auprc_cell(df, c))]
-    for name, pids in (diseases.groupby("disease_name")["person_id"]
-                       .apply(set).sort_index().items()):
-        sub = df[df["person_id"].isin(pids)]
-        sc = _counts(sub)
-        lines.append(_row(name, sc, _auprc_cell(sub, sc)))
     bins = []
     for name, lo_, hi_ in WEAR_BINS:
         sub = df[(df["wear_days_30"] >= lo_) & (df["wear_days_30"] <= hi_)]
@@ -100,6 +95,12 @@ def score_report(pred: pd.DataFrame, labels: pd.DataFrame, diseases: pd.DataFram
         hide = {k for k in ("days", "pos")
                 if not small(bc[k]) and any(small(o[k]) for _, _, o in bins)}
         lines.append(_row(name, bc, _auprc_cell(sub, bc), hide))
+    lines += ["", "| disease | AUPRC |", "|---|---|"]
+    for name, pids in (diseases.groupby("disease_name")["person_id"]
+                       .apply(set).sort_index().items()):
+        sub = df[df["person_id"].isin(pids)]
+        lines.append(f"| {name} | {_auprc_cell(sub, _counts(sub))} |")
     lines += ["", f"Counts 1–19 show as <20. AUPRC needs ≥ {MIN_PERSONS} persons and "
-              f"≥ {MIN_POS} positives. A person can have several diseases."]
+              f"≥ {MIN_POS} positives. Disease rows show no counts: they nearly split the "
+              "pooled row, so their counts could back out a masked one."]
     return "\n".join(lines) + "\n"

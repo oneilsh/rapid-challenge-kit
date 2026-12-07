@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import argparse
 import os
-import sys
+import sys  # also where executed notebooks' printed output goes (run_notebook)
 from pathlib import Path
 
 from kit import runs
@@ -50,7 +50,8 @@ def run_notebook(src: Path, run_dir: Path, params: dict) -> Path:
     nb_path = run_dir / f"{Path(src).stem}.ipynb"
     jupytext.write(jupytext.read(src), nb_path)
     pm.execute_notebook(str(nb_path), str(nb_path), parameters=params,
-                        kernel_name="python3", cwd=str(run_dir), progress_bar=False)
+                        kernel_name="python3", cwd=str(run_dir), progress_bar=False,
+                        stdout_file=sys.stdout, stderr_file=sys.stderr)
     return nb_path
 
 

@@ -40,7 +40,7 @@ def load_env_file(path: Path) -> None:
 def workspace_env() -> tuple[str, str]:
     """(WORKSPACE_CDR, GOOGLE_CLOUD_PROJECT), from the environment or `.workspace_env`;
     exit if neither has them."""
-    if not (os.environ.get("WORKSPACE_CDR") and os.environ.get("GOOGLE_CLOUD_PROJECT")):
+    if not all(os.environ.get(k) for k in ("WORKSPACE_CDR", "GOOGLE_CLOUD_PROJECT", "RUNS_DIR")):
         load_env_file(ENV_FILE)
     cdr, billing = os.environ.get("WORKSPACE_CDR"), os.environ.get("GOOGLE_CLOUD_PROJECT")
     if not cdr or not billing:

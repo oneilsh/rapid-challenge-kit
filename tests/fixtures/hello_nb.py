@@ -14,3 +14,4 @@ out = "."
 from pathlib import Path
 
 Path(out, f"{name}.txt").write_text("hi")
+print("hello-output")

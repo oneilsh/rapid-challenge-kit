@@ -5,7 +5,7 @@ description = "RAPID challenge organizer kit for the All of Us Workbench (proof 
 requires-python = ">=3.10"
 # google-cloud-bigquery is NOT listed: it runs on the Workbench VM's own Python (`make
 # deps`). Local tests fake BigQuery.
-dependencies = ["pandas", "pyarrow", "scikit-learn"]
+dependencies = ["pandas>=2.2", "pyarrow", "scikit-learn"]
 
 [dependency-groups]
 dev = ["pytest", "sqlglot", "jupytext", "papermill", "ipykernel"]

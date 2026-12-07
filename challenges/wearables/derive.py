@@ -194,6 +194,8 @@ def build_side(client, cdr: str, *, side: str, cutoff: date, runs_dir: Path, ver
     RUNS_DIR/organizer/derived/<cdr>/<version>/ (organizers only). Refuses an existing
     version, and a holdout without a train version of the same cutoff, before querying;
     a failed build removes its folder."""
+    version = str(version) if version is not None else ""
+    train_version = str(train_version) if train_version else None
     if side not in ("train", "holdout"):
         raise SystemExit(f"side must be train or holdout, not {side!r}")
     if not version:
@@ -230,10 +232,13 @@ def build_side(client, cdr: str, *, side: str, cutoff: date, runs_dir: Path, ver
 
 
 def summary_lines(tables: dict) -> list[str]:
-    """Masked row and person counts per table (and positives for labels), for printing."""
+    """Masked counts per table, for printing: rows (and positives for labels), and persons
+    for the cohort only (person counts of several tables could be differenced)."""
     lines = []
     for name, df in tables.items():
-        line = f"{name}: {cell(len(df))} rows, {cell(df['person_id'].nunique())} persons"
+        line = f"{name}: {cell(len(df))} rows"
+        if name == "cohort":
+            line += f", {cell(df['person_id'].nunique())} persons"
         if "label" in df.columns:
             line += f", {cell(int(df['label'].sum()))} positive"
         lines.append(line)

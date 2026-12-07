@@ -109,7 +109,9 @@ def features(daily: pd.DataFrame, dates: pd.DataFrame) -> pd.DataFrame:
         end = max(g["d"].max(), pd_ts.iloc[ix].max())
         cal = pd.date_range(start, end, freq="D")
         i = ((pd_ts.iloc[ix] - start).dt.days).to_numpy()
-        day = g.groupby("d")[["steps", "rhr"]].mean().reindex(cal)
+        num = pd.DataFrame({c: g[c].to_numpy(dtype="float64", na_value=np.nan)
+                            for c in ("steps", "rhr")}, index=g["d"].to_numpy())
+        day = num.groupby(level=0).mean().reindex(cal)
         out.loc[ix, "steps_delta"] = _deltas(day["steps"].to_numpy(float), i)
         out.loc[ix, "rhr_delta"] = _deltas(day["rhr"].to_numpy(float), i)
     return out[KEYS + FEATURES]

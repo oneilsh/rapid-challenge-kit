@@ -36,3 +36,11 @@ def test_main_runs_and_records_ok(tmp_path, monkeypatch):
     (run_dir,) = (tmp_path / "runs" / "hello").iterdir()
     assert json.loads((run_dir / "run.json").read_text())["status"] == "ok"
     assert (run_dir / "hello_nb.ipynb").exists()
+
+
+def test_main_shows_the_notebooks_printed_output(tmp_path, monkeypatch, capfd):
+    pytest.importorskip("papermill")
+    monkeypatch.setenv("RUNS_DIR", str(tmp_path))
+    assert notebooks.main(["--stage", "hello", "--notebook", str(FIXTURE),
+                           "-p", f"out={tmp_path}"]) == 0
+    assert "hello-output" in capfd.readouterr().out

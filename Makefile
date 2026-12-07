@@ -41,7 +41,7 @@ setup:
 	@echo "Setup done. This clone is pull-only."
 
 deps:
-	python3 -m pip install --user --upgrade google-cloud-bigquery google-api-core google-cloud-core db-dtypes pyarrow scikit-learn jupytext papermill ipykernel
+	python3 -m pip install --user --upgrade "pandas>=2.2" google-cloud-bigquery google-api-core google-cloud-core db-dtypes pyarrow scikit-learn jupytext papermill ipykernel
 	python3 -m pip install --user -e $(REPO_ROOT)
 
 test:

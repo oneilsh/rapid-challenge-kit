@@ -119,3 +119,18 @@ def test_summary_lines_mask_small_counts():
     small = pd.DataFrame({"person_id": [1, 2, 3]})
     lines = derive.summary_lines({"cohort": small, "labels": small.assign(label=[0, 1, 0])})
     assert all("<20" in l for l in lines) and not any(" 3 " in l for l in lines)
+
+
+def test_numeric_version_names_work(tmp_path, fake_bq):
+    """make passes VERSION=20261208 as an int (the runner parses numbers)."""
+    d = _build(tmp_path, version=20261208)
+    assert d.name == "20261208"
+    h = _build(tmp_path, side="holdout", version=20261209, train_version=20261208)
+    assert h.name == "20261209"
+
+
+def test_summary_lines_print_persons_for_the_cohort_only():
+    """Person counts of several tables could be differenced to reveal a small group."""
+    big = pd.DataFrame({"person_id": range(100), "label": [0, 1] * 50})
+    lines = derive.summary_lines({"cohort": big, "labels": big, "episodes": big})
+    assert sum("persons" in l for l in lines) == 1 and "persons" in lines[0]

@@ -102,3 +102,14 @@ def test_find_rhr_picks_the_first_candidate_present(monkeypatch):
     monkeypatch.setattr(baseline, "guarded_query",
                         lambda c, s, p=None, *, max_tb=1.0: seen.iloc[:0])
     assert baseline.find_rhr(object(), "p.ds") is None
+
+
+def test_features_accept_nullable_bigquery_types():
+    """BigQuery's to_dataframe gives Int64 / Float64 with <NA>; reindexing adds more."""
+    daily = make_daily(1, date(2023, 1, 1), 120)
+    daily["steps"] = daily["steps"].round().astype("Int64")
+    daily["rhr"] = daily["rhr"].astype("Float64")
+    daily.loc[daily.index[:10], "steps"] = pd.NA
+    daily.loc[daily.index[:10], "rhr"] = pd.NA
+    f = baseline.features(daily, dates_on(1, date(2023, 4, 1)))
+    assert f[["rhr_delta", "steps_delta"]].notna().all().all()

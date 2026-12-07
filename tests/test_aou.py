@@ -29,3 +29,15 @@ def test_workspace_env_falls_back_to_the_env_file(tmp_path, monkeypatch):
     assert aou.workspace_env() == ("p.ds", "bill")
     import os
     assert os.environ["RUNS_DIR"] == "/x/rapid"
+
+
+def test_workspace_env_loads_runs_dir_even_when_the_rest_is_set(tmp_path, monkeypatch):
+    monkeypatch.setenv("WORKSPACE_CDR", "p.ds")
+    monkeypatch.setenv("GOOGLE_CLOUD_PROJECT", "bill")
+    monkeypatch.delenv("RUNS_DIR", raising=False)
+    env = tmp_path / ".workspace_env"
+    env.write_text("export RUNS_DIR=/x/rapid\n")
+    monkeypatch.setattr(aou, "ENV_FILE", env)
+    aou.workspace_env()
+    import os
+    assert os.environ["RUNS_DIR"] == "/x/rapid"

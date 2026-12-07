@@ -57,9 +57,18 @@ def test_report_has_pooled_metrics_and_masks_small_disease_rows():
     rep = score.score_report(pred, labels, dis)
     assert "AUPRC" in rep and "Brier" in rep and "95% CI" in rep
     small_row = next(l for l in rep.splitlines() if "Small disease" in l)
-    assert "<20" in small_row and "—" in small_row
+    assert small_row == "| Small disease | — |"
     big_row = next(l for l in rep.splitlines() if "Big disease" in l)
-    assert "—" not in big_row
+    assert "—" not in big_row and big_row.count("|") == 3
+
+
+def test_disease_rows_carry_no_counts():
+    """Disease rows nearly partition the pooled row, so their counts could back out a
+    masked one: they show AUPRC only."""
+    pred, labels, dis = _holdout()
+    rep = score.score_report(pred, labels, dis)
+    rows = [l for l in rep.splitlines() if "disease |" in l]
+    assert rows and all(l.count("|") == 3 for l in rows)
 
 
 def test_report_suppresses_both_wear_bins_when_one_is_small():

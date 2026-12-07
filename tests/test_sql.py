@@ -27,7 +27,7 @@ def test_wear_union_uses_present_daily_tables_joined_to_cohort():
     w = sql.wear_union_sql("p.ds", {"activity_summary": {"date"},
                                     "sleep_daily_summary": {"sleep_date"}})
     assert "`p.ds.activity_summary`" in w and "CAST(t.sleep_date AS DATE)" in w
-    assert "heart_rate_summary" not in w and "JOIN cohort" in w and " IN (" not in w
+    assert "heart_rate_summary" not in w and "JOIN dx_persons" in w and " IN (" not in w
 
 
 def test_wear_union_without_tables_stops():
@@ -42,3 +42,12 @@ def test_cohort_params_types():
     assert p["washout"] == ("INT64", 7) and p["min_dx_dates"] == ("INT64", 1)
     assert p["limit_persons"] == ("INT64", 0)
     assert sql.cohort_params(rmap, limit_persons=50)["limit_persons"] == ("INT64", 50)
+
+
+def test_limit_picks_persons_with_fitbit_data():
+    """@limit_persons must apply after the Fitbit join: few diagnosed persons wear one."""
+    ctes = sql.cohort_ctes("p.ds", sql.wear_union_sql("p.ds", COLS))
+    assert "JOIN dx_persons c" in sql.wear_union_sql("p.ds", COLS)
+    cohort_def = ctes[ctes.index("cohort AS ("):]
+    cohort_def = cohort_def[:cohort_def.index("),\n")]
+    assert "wear_all" in cohort_def and "@limit_persons" in cohort_def

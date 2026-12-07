@@ -61,5 +61,5 @@ release). Dates are Parquet `date32`; person_id is int64.
 
 ## Smoke runs
 
-`make smoke` builds both sides for the lowest 50 person_ids under `RUNS_DIR/smoke/`, with
+`make smoke` builds both sides for the lowest 50 person_ids among diagnosed persons with Fitbit data under `RUNS_DIR/smoke/`, with
 versions named `smoke-<time>`.

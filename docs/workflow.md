@@ -53,7 +53,7 @@ and are folded into the repo on the laptop.
 
 ## Smoke runs
 
-`make smoke` runs the whole pipeline on the lowest 50 person_ids, under
+`make smoke` runs the whole pipeline on the lowest 50 person_ids among diagnosed persons with Fitbit data, under
 `RUNS_DIR/smoke/`: derive train, derive holdout, fit the baseline, then score. It prints
 `SMOKE PASS`, or `SMOKE FAIL: <stage>` with the run folder to look in. With 50 persons the
 score report will usually say there are too few positives for metrics. That's expected;

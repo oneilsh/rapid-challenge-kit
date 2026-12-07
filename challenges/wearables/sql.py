@@ -10,7 +10,8 @@ computed in pandas (`derive.py`).
 Params (`cohort_params`): @mondo ARRAY<STRING>, @cid ARRAY<INT64> (the rare map),
 @min_dx_dates INT64, @washout INT64 (visit starts this many days apart or fewer share an
 episode), @ip_overnight BOOL (an episode is inpatient only with a stay), @limit_persons
-INT64 (0 = everyone; else the lowest N person_ids, for smoke runs).
+INT64 (0 = everyone; else the lowest N person_ids among diagnosed persons with a Fitbit
+day, for smoke runs).
 """
 from __future__ import annotations
 
@@ -33,7 +34,8 @@ def _ids(ids) -> str:
 
 def wear_union_sql(cdr: str, columns_by_table: dict) -> str:
     """UNION ALL of (person_id, d) over the Fitbit daily tables present in the CDR
-    (`columns_by_table`: table -> set of its columns), joined to the `cohort` CTE."""
+    (`columns_by_table`: table -> set of its columns), joined to the diagnosed persons
+    (the `dx_persons` CTE)."""
     parts = []
     for t, cols in FITBIT_DAILY:
         have = columns_by_table.get(t) or set()
@@ -42,7 +44,7 @@ def wear_union_sql(cdr: str, columns_by_table: dict) -> str:
             print(f"[sql] {t}: not in this CDR or no date column; skipped", flush=True)
             continue
         parts.append(f"SELECT t.person_id, CAST(t.{dc} AS DATE) AS d "
-                     f"FROM `{cdr}.{t}` t JOIN cohort c ON t.person_id = c.person_id")
+                     f"FROM `{cdr}.{t}` t JOIN dx_persons c ON t.person_id = c.person_id")
     if not parts:
         raise SystemExit("[sql] no Fitbit daily-summary table found in this CDR")
     return "\n    UNION ALL\n    ".join(parts)
@@ -54,9 +56,10 @@ WHERE table_name IN UNNEST(@tables)"""
 
 
 def cohort_ctes(cdr: str, wear_sql: str) -> str:
-    """WITH clause: `dx` (person, disease, first_dx), `dx_all` (+ one ALL row per person),
-    `cohort` (diagnosed persons, maybe limited), `wear_days` / `wp` (cohort persons with a
-    Fitbit day) and `ev` (episodes per person and disease row)."""
+    """WITH clause: `cohort` (diagnosed persons with a Fitbit day; with @limit_persons,
+    the lowest N of them), `dx` (person, disease, first_dx), `dx_all` (+ one ALL row per
+    person), `wear_days` / `wp` (the cohort's Fitbit days / persons) and `ev` (episodes
+    per person and disease row)."""
     return f"""
 WITH rmap AS (
   SELECT m AS mondo_id, @cid[OFFSET(i)] AS standard_concept_id
@@ -71,10 +74,15 @@ dx_any AS (
   JOIN node_concepts nc ON co.condition_concept_id = nc.cid
   GROUP BY 1, 2
   HAVING COUNT(DISTINCT CAST(co.condition_start_date AS DATE)) >= @min_dx_dates),
+dx_persons AS (SELECT DISTINCT person_id FROM dx_any),
+wear_all AS (
+  SELECT DISTINCT person_id, d FROM (
+    {wear_sql})
+  WHERE d IS NOT NULL),
 cohort AS (
   SELECT person_id FROM (
     SELECT person_id, ROW_NUMBER() OVER (ORDER BY person_id) AS rn
-    FROM (SELECT DISTINCT person_id FROM dx_any))
+    FROM (SELECT DISTINCT person_id FROM wear_all))
   WHERE @limit_persons = 0 OR rn <= @limit_persons),
 dx AS (SELECT d.* FROM dx_any d JOIN cohort c ON d.person_id = c.person_id),
 dx_all AS (
@@ -82,10 +90,8 @@ dx_all AS (
   UNION ALL
   SELECT person_id, '{ALL}' AS mondo_id, MIN(first_dx) AS first_dx FROM dx GROUP BY person_id),
 wear_days AS (
-  SELECT DISTINCT person_id, d FROM (
-    {wear_sql})
-  WHERE d IS NOT NULL),
-wp AS (SELECT DISTINCT person_id FROM wear_days),
+  SELECT w.person_id, w.d FROM wear_all w JOIN cohort c ON w.person_id = c.person_id),
+wp AS (SELECT person_id FROM cohort),
 vt AS (
   SELECT descendant_concept_id AS cid,
          LOGICAL_OR(ancestor_concept_id IN ({_ids(ED_ROOTS)})) AS is_ed,
