@@ -14,11 +14,22 @@ Prediction dates inside an ongoing episode are kept.
 """
 from __future__ import annotations
 
+import shutil
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
+
+from challenges.wearables import sql
+from challenges.wearables.cohort import AUTOIMMUNE, build_rare_map
+from kit.aou import guarded_query
+from kit.egress import cell
+from kit.runs import git_state, new_version_dir, read_manifest, write_manifest
+
+REPO = Path(__file__).resolve().parents[2]
+MONDO_VERSION = "2026-06-02"
 
 CUTOFF = "2023-10-01"
 MIN_WEAR = 14
@@ -143,3 +154,87 @@ def holdout_tables(raw: Raw, cutoff: date) -> dict:
     return {"cohort": cohort, "diseases": _diseases(raw.dx, persons),
             "prediction_dates": pred[["person_id", "prediction_date"]],
             "labels": labels[["person_id", "prediction_date", "label", "wear_days_30"]]}
+
+
+def fetch_raw(client, cdr: str, *, mondo_version: str = MONDO_VERSION, cache_dir: Path,
+              max_tb: float = 1.0, limit_persons: int | None = None,
+              scope: dict = AUTOIMMUNE) -> Raw:
+    """Pull the cohort's diagnoses, Fitbit days and episodes (all dates) from the CDR."""
+    rm = build_rare_map(client, cdr, flags=scope["flags"], roots=scope["roots"],
+                        exact=scope["exact"], mondo_version=mondo_version,
+                        cache_dir=Path(cache_dir))
+    cols = guarded_query(client, sql.COLUMNS_SELECT.format(cdr=cdr),
+                         {"tables": ("STRING", [t for t, _ in sql.FITBIT_DAILY])},
+                         max_tb=max_tb)
+    by_table = cols.groupby("table_name")["column_name"].apply(set).to_dict()
+    ctes = sql.cohort_ctes(cdr, sql.wear_union_sql(cdr, by_table))
+    params = sql.cohort_params(rm.rmap, limit_persons or 0)
+    q = lambda body: guarded_query(client, ctes + body, params, max_tb=max_tb)
+    dx = q(sql.DX_SELECT)
+    dx["disease_name"] = dx["mondo_id"].map(lambda m: rm.names.get(m, m))
+    wear = q(sql.WEAR_SELECT)
+    episodes = q(sql.EPISODES_SELECT)
+    data_end = guarded_query(client, sql.DATA_END_SELECT.format(cdr=cdr),
+                             max_tb=max_tb)["data_end"].iloc[0]
+    return Raw(dx=dx[["person_id", "mondo_id", "disease_name", "first_dx"]], wear=wear,
+               episodes=episodes, data_end=pd.Timestamp(data_end).date())
+
+
+def _side_base(runs_dir: Path, side: str, cdr: str) -> Path:
+    area = {"train": "challenge", "holdout": "organizer"}[side]
+    return Path(runs_dir) / area / "derived" / cdr.split(".")[-1]
+
+
+def build_side(client, cdr: str, *, side: str, cutoff: date, runs_dir: Path, version: str,
+               train_version: str | None = None, limit_persons: int | None = None,
+               max_tb: float = 1.0, mondo_version: str = MONDO_VERSION, cache_dir: Path,
+               scope: dict = AUTOIMMUNE) -> Path:
+    """Build one side's tables into a new version folder and return it. Train tables go
+    to RUNS_DIR/challenge/derived/<cdr>/<version>/ (teams' view), holdout tables to
+    RUNS_DIR/organizer/derived/<cdr>/<version>/ (organizers only). Refuses an existing
+    version, and a holdout without a train version of the same cutoff, before querying;
+    a failed build removes its folder."""
+    if side not in ("train", "holdout"):
+        raise SystemExit(f"side must be train or holdout, not {side!r}")
+    if not version:
+        raise SystemExit("version is required")
+    if side == "holdout":
+        if not train_version:
+            raise SystemExit("a holdout build needs train_version (the train version it "
+                             "extends)")
+        tdir = _side_base(runs_dir, "train", cdr) / train_version
+        if not (tdir / "manifest.json").exists():
+            raise SystemExit(f"train_version {train_version!r} not found at {tdir}")
+        if read_manifest(tdir)["cutoff"] != cutoff.isoformat():
+            raise SystemExit(f"cutoff {cutoff} differs from train_version "
+                             f"{train_version!r} ({read_manifest(tdir)['cutoff']})")
+    d = new_version_dir(_side_base(runs_dir, side, cdr), version)
+    try:
+        raw = fetch_raw(client, cdr, mondo_version=mondo_version, cache_dir=cache_dir,
+                        max_tb=max_tb, limit_persons=limit_persons, scope=scope)
+        tables = (train_tables if side == "train" else holdout_tables)(raw, cutoff)
+        for name, df in tables.items():
+            df.to_parquet(d / f"{name}.parquet", index=False)
+        write_manifest(d, {
+            "side": side, "version": version, "train_version": train_version,
+            "cutoff": cutoff.isoformat(), "cdr": cdr, "data_end": raw.data_end.isoformat(),
+            "commit": git_state(REPO)["commit"], "mondo_version": mondo_version,
+            "scope": scope, "limit_persons": limit_persons,
+            "rules": {"min_wear": MIN_WEAR, "lookback": LOOKBACK, "horizon": HORIZON,
+                      "washout": 7, "ip_overnight": True},
+            "tables": sorted(tables), "created": datetime.now().isoformat(timespec="seconds")})
+    except BaseException:
+        shutil.rmtree(d, ignore_errors=True)
+        raise
+    return d
+
+
+def summary_lines(tables: dict) -> list[str]:
+    """Masked row and person counts per table (and positives for labels), for printing."""
+    lines = []
+    for name, df in tables.items():
+        line = f"{name}: {cell(len(df))} rows, {cell(df['person_id'].nunique())} persons"
+        if "label" in df.columns:
+            line += f", {cell(int(df['label'].sum()))} positive"
+        lines.append(line)
+    return lines

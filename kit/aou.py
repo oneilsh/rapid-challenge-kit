@@ -18,12 +18,34 @@ _MONDO_RELEASE = (
 )
 
 
+# Written by `make setup` in the clone's root. Notebooks opened in JupyterLab (scratch
+# copies) don't inherit make's environment, so `workspace_env` reads this file when the
+# variables are missing.
+ENV_FILE = Path(__file__).resolve().parents[1] / ".workspace_env"
+
+
+def load_env_file(path: Path) -> None:
+    """Set each `export KEY=VALUE` line of `path` in os.environ, unless already set."""
+    if not Path(path).exists():
+        return
+    for line in Path(path).read_text().splitlines():
+        line = line.strip()
+        if line.startswith("export "):
+            line = line[len("export "):]
+        key, sep, val = line.partition("=")
+        if sep and key and not key.startswith("#"):
+            os.environ.setdefault(key.strip(), val.strip().strip("'\""))
+
+
 def workspace_env() -> tuple[str, str]:
-    """(WORKSPACE_CDR, GOOGLE_CLOUD_PROJECT), or exit if `.workspace_env` wasn't sourced."""
+    """(WORKSPACE_CDR, GOOGLE_CLOUD_PROJECT), from the environment or `.workspace_env`;
+    exit if neither has them."""
+    if not (os.environ.get("WORKSPACE_CDR") and os.environ.get("GOOGLE_CLOUD_PROJECT")):
+        load_env_file(ENV_FILE)
     cdr, billing = os.environ.get("WORKSPACE_CDR"), os.environ.get("GOOGLE_CLOUD_PROJECT")
     if not cdr or not billing:
-        raise SystemExit("WORKSPACE_CDR and GOOGLE_CLOUD_PROJECT must be set (source "
-                         ".workspace_env; the make targets do)")
+        raise SystemExit("WORKSPACE_CDR and GOOGLE_CLOUD_PROJECT must be set (run `make "
+                         "setup` in the clone, which writes .workspace_env)")
     return cdr, billing
 
 
