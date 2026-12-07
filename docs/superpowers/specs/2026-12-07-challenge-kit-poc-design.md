@@ -1,7 +1,6 @@
 # Challenge kit proof of concept: design
 
-Date: 2026-12-07. Status: draft for approval (builder check done). This spec will move to the new repo once it
-exists.
+Date: 2026-12-07. Status: approved.
 
 ## Intent
 
