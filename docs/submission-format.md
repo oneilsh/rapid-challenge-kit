@@ -13,7 +13,7 @@ format; this is the first cut.
   - `output`: path to write the predictions;
   - `model_dir`: the folder holding its model files;
   - `cdr`: the CDR to query (default: the workspace's);
-  - `max_tb`: per-query BigQuery budget;
+  - `max_tb`: the hard cap per BigQuery query, in TB;
   - `run_dir`: the folder it runs in.
 - **`requirements.txt`**, installed with `pip install --user -r` before it runs.
 - **`declaration.json`**: the data combination, VM type, GPU (or null), expected runtime
@@ -31,7 +31,8 @@ data types.
 
 ## The baseline's inputs
 
-- Steps: `activity_summary.steps`, summed per person-day (queried by the submission).
+- Steps: `activity_summary.steps`, summed per person-day (the submission queries these,
+  filtered to its persons).
 - Resting heart rate: `daily_heart_rate.hr_p05` from the organizers' tables (train
   version folder when training, `inputs/` when scoring). The CDR's Fitbit tables have no
   resting-heart-rate column, and `heart_rate_summary`'s min and max are Fitbit zone
@@ -61,10 +62,14 @@ Dates given as strings or timestamps are accepted and normalized.
 2. runs it in predict mode with the holdout's `inputs/` folder (never the labels) into
    `run_dir/submission/`;
 3. validates `run_dir/predictions.parquet`;
-4. writes `run_dir/score-report.md`, which contains:
-   - pooled AUPRC with a 95% interval from 1,000 resamples of persons;
-   - the Brier score;
-   - AUPRC per named disease and by recent wear (14–20 vs 21+ days in the last 30), where
-     a row has at least 20 persons and 20 positives.
+4. writes `run_dir/score-report.md` and prints it. The report holds:
+   - pooled AUPRC with a 95% interval from 1,000 resamples of persons, and the Brier
+     score;
+   - a table of persons, person-days and positive person-days with AUPRC, for all and by
+     recent wear (14–20 vs 21+ Fitbit days in the 30 before the date). When one wear
+     bin's count is masked, the other bin's count in that column shows "—";
+   - AUPRC per disease, for diseases with at least 20 persons only, and with no counts
+     (disease rows nearly split the pooled row).
 
-   Counts are masked.
+   AUPRC appears only where a row has at least 20 persons and 20 positives; counts are
+   masked (1–19 → `<20`).

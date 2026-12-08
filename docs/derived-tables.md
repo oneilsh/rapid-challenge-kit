@@ -11,9 +11,10 @@ derive-holdout`), logic in `challenges/wearables/derive.py` and `sql.py`.
 | holdout | `RUNS_DIR/organizer/derived/<cdr dataset>/<version>/` | organizers only |
 | holdout inputs | `.../<version>/inputs/` | the submission, at scoring time |
 
-Each version folder holds one `<table>.parquet` per table and a `manifest.json`: side,
-version, the train version a holdout extends, cutoff, CDR, data end, commit, Mondo
-release, disease scope, rule constants, creation time. A version is never overwritten: a
+Each version folder holds one `<table>.parquet` per table (a holdout keeps the tables a
+submission may see in `inputs/`) and a `manifest.json`: side, version, the train version
+a holdout extends, cutoff, CDR, data end, commit, Mondo release, disease scope, person
+limit (smoke runs), rule constants, table list, creation time. A version is never overwritten: a
 build refuses an existing name before querying, and a failed build removes its own
 folder. A holdout build needs a train version with the same cutoff.
 
@@ -37,10 +38,12 @@ would show teams), the holdout later (what V10 would add).
 - **Prediction date.** A day strictly after the first diagnosis with at least 14 Fitbit
   days in the 30 days before it (d−30 … d−1). Dates inside an ongoing episode are kept.
 - **Label.** 1 if an episode starts on days d … d+29.
-- **Daily heart rate.** From the minute-level `heart_rate_intraday` (readings above 0),
-  per person and day: `hr_p05`, the 5th percentile of the day's readings (a stand-in
-  for resting heart rate, which the CDR's Fitbit tables don't have); `hr_day_median`,
-  the median of readings from 08:00 to 19:59; `hr_minutes`, minutes with a reading.
+- **Daily heart rate.** From the minute-level `heart_rate_intraday` (called
+  `heart_rate_minute_level` before V9; readings above 0), per person and day:
+  `hr_p05`, the 5th percentile of the day's readings (a stand-in for resting heart rate,
+  which the CDR's Fitbit tables don't have); `hr_day_median`, the median of readings
+  from 08:00 to 19:59; `hr_minutes`, minutes with a reading. Both percentiles are
+  BigQuery's approximate quantiles (`APPROX_QUANTILES`).
   The table is 2.85 TB but clustered on person_id; filtering on the cohort's ids reads
   0.23 TB (V9), so organizers build this once per version and teams need not scan it.
 - **Cutoff.** 2023-10-01, the V8 data cutoff.
@@ -68,7 +71,16 @@ would show teams), the holdout later (what V10 would add).
 `known` = diagnosed and wearing before the cutoff (would have been in the earlier
 release). Dates are Parquet `date32`; person_id is int64.
 
+## Known limitations
+
+- Episodes are built from all of a person's visits, then the train side keeps those
+  starting before the cutoff. A visit after the cutoff can therefore join a pre-cutoff
+  episode and change whether it counts (or counts as inpatient), which V9-only data
+  could not. This touches a few train labels near the cutoff.
+- The holdout has no EHR-site column yet; the proposal's per-site results need one.
+
 ## Smoke runs
 
-`make smoke` builds both sides for the lowest 50 person_ids among diagnosed persons with Fitbit data under `RUNS_DIR/smoke/`, with
-versions named `smoke-<time>`.
+`make smoke` builds both sides for the lowest 50 person ids among diagnosed persons with
+Fitbit data, under `RUNS_DIR/smoke/`, with versions named `smoke-<time>` and
+`smoke-<time>-holdout`.

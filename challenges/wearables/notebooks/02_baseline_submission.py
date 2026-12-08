@@ -25,12 +25,18 @@
 # The interface is in `docs/submission-format.md`. Only masked counts are printed.
 
 # %% tags=["parameters"]
+# mode: "train" or "predict"
 mode = "predict"
-derived = ""            # train version folder (train mode)
-inputs = ""             # folder with prediction_dates.parquet, daily_heart_rate.parquet (predict)
+# derived: a train version folder (train mode)
+derived = ""
+# inputs: folder with prediction_dates.parquet and daily_heart_rate.parquet (predict mode)
+inputs = ""
 model_dir = ""
-output = ""             # Parquet to write (predict mode)
-cdr = ""                # default: WORKSPACE_CDR
+# output: the predictions Parquet to write (predict mode)
+output = ""
+# cdr: blank for WORKSPACE_CDR
+cdr = ""
+# max_tb: hard cap per BigQuery query, in TB
 max_tb = 1.0
 run_dir = ""
 

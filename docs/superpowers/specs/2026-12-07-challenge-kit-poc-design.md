@@ -1,6 +1,20 @@
 # Challenge kit proof of concept: design
 
-Date: 2026-12-07. Status: approved.
+Date: 2026-12-07. Status: approved, built and run (2026-12-08).
+
+> **Where the build differs from this design** (the current docs in `README.md` and
+> `docs/` describe what exists):
+> - The CDR's Fitbit tables have no resting heart rate, so the derive also builds a
+>   `daily_heart_rate` table from `heart_rate_intraday`, and the baseline uses its
+>   `hr_p05`.
+> - The holdout keeps what a submission may see (`prediction_dates`, `daily_heart_rate`)
+>   in an `inputs/` subfolder, and the submission takes an `inputs` folder parameter
+>   instead of a `prediction_dates` path.
+> - The cost guard is a hard cap (`maximum_bytes_billed`), not a dry-run refusal.
+> - The holdout has no `site` column yet.
+> - The score report names only diseases with at least 20 persons, without counts.
+> - Each stage keeps its key lines in `summary.md`; `make summary STAGE=...` reprints
+>   them.
 
 ## Intent
 

@@ -25,10 +25,15 @@
 # `make score` runs this only from a clean clone.
 
 # %% tags=["parameters"]
-holdout = ""          # holdout version folder (RUNS_DIR/organizer/derived/<cdr>/<version>)
-submission_nb = ""    # default: the repo's baseline submission notebook
-requirements = ""     # default: the baseline's requirements.txt
-model_dir = ""         # default: RUNS_DIR/teams/baseline/<train version>/model
+# holdout: a holdout version folder, RUNS_DIR/organizer/derived/<cdr>/<version>
+holdout = ""
+# submission_nb: blank for the repo's baseline submission notebook
+submission_nb = ""
+# requirements: blank for the baseline's requirements.txt
+requirements = ""
+# model_dir: blank for RUNS_DIR/teams/baseline/<train version>/model
+model_dir = ""
+# max_tb: hard cap per BigQuery query, in TB
 max_tb = 1.0
 run_dir = ""
 
