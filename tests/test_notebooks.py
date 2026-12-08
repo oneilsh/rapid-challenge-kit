@@ -44,3 +44,15 @@ def test_main_shows_the_notebooks_printed_output(tmp_path, monkeypatch, capfd):
     assert notebooks.main(["--stage", "hello", "--notebook", str(FIXTURE),
                            "-p", f"out={tmp_path}"]) == 0
     assert "hello-output" in capfd.readouterr().out
+
+
+def test_main_ends_with_the_summary_and_hides_future_warnings(tmp_path, monkeypatch, capfd):
+    pytest.importorskip("papermill")
+    monkeypatch.setenv("RUNS_DIR", str(tmp_path))
+    monkeypatch.delenv("PYTHONWARNINGS", raising=False)
+    assert notebooks.main(["--stage", "hello", "--notebook", str(FIXTURE),
+                           "-p", f"out={tmp_path}"]) == 0
+    out, err = capfd.readouterr()
+    assert out.rstrip().endswith("key-line: hello")
+    assert "summary" in out.splitlines()[-2]
+    assert "noisy-library-warning" not in out + err

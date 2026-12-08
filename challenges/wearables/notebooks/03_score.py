@@ -44,7 +44,7 @@ import pandas as pd
 from challenges.wearables import score
 from kit.aou import workspace_env
 from kit.notebooks import REPO, run_notebook
-from kit.runs import read_manifest
+from kit.runs import note, read_manifest
 from kit.validate import validate_predictions
 
 assert holdout and run_dir, "set holdout and run_dir"
@@ -79,4 +79,4 @@ header = (f"# Score report\n\n- holdout: `{manifest['version']}` (train "
           f"`{manifest['cdr'].split('.')[-1]}`)\n- submission: `{submission_nb.name}`, model "
           f"`{Path(model_dir).name}`\n- commit: `{run.get('commit', '?')}`\n\n")
 (run_dir / "score-report.md").write_text(header + report)
-print(header + report)
+note(run_dir, header + report)

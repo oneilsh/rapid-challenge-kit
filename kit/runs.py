@@ -16,6 +16,7 @@ from pathlib import Path
 
 RUN_JSON = "run.json"
 MANIFEST = "manifest.json"
+SUMMARY = "summary.md"   # a run's key lines (masked), printed again at its end
 _PACKAGES = {"pandas": "pandas", "pyarrow": "pyarrow", "sklearn": "scikit-learn"}
 
 
@@ -58,6 +59,15 @@ def finish_run(run_dir: Path, status: str) -> None:
     m = json.loads(p.read_text())
     m.update(finished=_now(), status=status)
     p.write_text(json.dumps(m, indent=2, default=str))
+
+
+def note(run_dir, text: str) -> None:
+    """Print a key line, and append it to the run's summary.md (when there is a run
+    folder: scratch use has none). Only masked, non-identifying text belongs here."""
+    print(text, flush=True)
+    if run_dir:
+        with open(Path(run_dir) / SUMMARY, "a") as f:
+            f.write(text + "\n")
 
 
 def new_version_dir(base: Path, version: str) -> Path:

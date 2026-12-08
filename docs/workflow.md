@@ -20,6 +20,16 @@ time, and the target lists the bucket mounts under `~/workspace/`.
 - pyarrow, scikit-learn, jupytext, papermill and ipykernel;
 - this repo, as an editable install, so `kit` and `challenges` import from anywhere.
 
+## Finding the output that matters
+
+Each stage prints its key lines (all masked) once more as a block at the very end,
+under `---- summary ----`, and keeps them in `summary.md` in its run folder. To see them
+again later:
+
+```bash
+make summary STAGE=baseline     # or derive, score, smoke-score, ...
+```
+
 ## Run folders
 
 Every stage runs a notebook from the clone through `python -m kit.notebooks`, in a new
@@ -28,6 +38,7 @@ folder:
 ```
 RUNS_DIR/runs/<stage>/<YYYYmmdd-HHMMSS>-<commit>/
   run.json          stage, parameters, commit, dirty flag, package versions, start, end, status
+  summary.md        the stage's key lines (masked)
   <notebook>.ipynb  the executed notebook, outputs included (stays in the bucket)
 ```
 

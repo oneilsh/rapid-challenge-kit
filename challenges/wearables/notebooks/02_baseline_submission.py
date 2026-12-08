@@ -42,6 +42,7 @@ import pandas as pd
 from challenges.wearables import baseline
 from kit.aou import bq_client, workspace_env
 from kit.egress import cell
+from kit.runs import note
 
 env_cdr, billing = workspace_env()
 cdr = cdr or env_cdr
@@ -54,15 +55,16 @@ if mode == "train":
     assert derived, "set derived (a train version folder)"
     labels = pd.read_parquet(Path(derived) / "labels.parquet")
     rhr = baseline.find_rhr(client, cdr, max_tb)
+    note(run_dir, f"[baseline] resting heart rate: {'.'.join(rhr) if rhr else 'none (steps only)'}")
     daily = baseline.fetch_daily(client, cdr, labels["person_id"], rhr, max_tb)
     feats = baseline.features(daily, labels)
     model = baseline.fit(feats, labels)
     baseline.save_model(model, Path(model_dir), {"rhr": list(rhr) if rhr else None,
                                                  "derived": str(derived)})
-    print(f"[baseline] fit on {cell(len(labels))} person-days, "
+    note(run_dir, f"[baseline] fit on {cell(len(labels))} person-days, "
           f"{cell(labels['person_id'].nunique())} persons, "
           f"{cell(int(labels['label'].sum()))} positive")
-    print(f"[baseline] coefficients {dict(zip(baseline.FEATURES, model.coef_[0].round(3)))}, "
+    note(run_dir, f"[baseline] coefficients {dict(zip(baseline.FEATURES, model.coef_[0].round(3)))}, "
           f"intercept {model.intercept_[0]:.3f}; model in {model_dir}")
 
 # %%
@@ -75,4 +77,4 @@ if mode == "predict":
     pred = baseline.predict(model, baseline.features(daily, dates))
     Path(output).parent.mkdir(parents=True, exist_ok=True)
     pred.to_parquet(output, index=False)
-    print(f"[baseline] wrote {cell(len(pred))} predictions to {output}")
+    note(run_dir, f"[baseline] wrote {cell(len(pred))} predictions to {output}")

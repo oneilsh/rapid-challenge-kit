@@ -73,6 +73,9 @@ def main(argv=None) -> int:
         print(f"{REPO} has uncommitted changes; {args.stage} needs a clean clone",
               file=sys.stderr)
         return 3
+    # Library FutureWarnings (e.g. google-api-core's grpcio notice) bury the output that
+    # matters; the kernel inherits this.
+    os.environ.setdefault("PYTHONWARNINGS", "ignore::FutureWarning")
     run_dir = runs.new_run(Path(runs_dir), args.stage, params, REPO)
     print(f"[run] {run_dir}", flush=True)
     try:
@@ -83,6 +86,10 @@ def main(argv=None) -> int:
         return 1
     runs.finish_run(run_dir, "ok")
     print(f"[run] ok: {run_dir}", flush=True)
+    summary = run_dir / runs.SUMMARY
+    if summary.exists():
+        print(f"\n---- summary ({args.stage}; again with: make summary STAGE={args.stage}) ----")
+        print(summary.read_text().rstrip(), flush=True)
     return 0
 
 

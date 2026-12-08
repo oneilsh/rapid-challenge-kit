@@ -42,6 +42,7 @@ import pandas as pd
 
 from challenges.wearables import derive
 from kit.aou import bq_client, workspace_env
+from kit.runs import note
 
 cdr, billing = workspace_env()
 runs_dir = Path(runs_dir or os.environ["RUNS_DIR"])
@@ -51,8 +52,9 @@ out = derive.build_side(
     runs_dir=runs_dir, version=version, train_version=train_version or None,
     limit_persons=limit_persons or None, max_tb=max_tb,
     cache_dir=runs_dir / "cache" / "mondo")
-print(f"[derive] {side} tables in {out}")
+note(run_dir, f"[derive] {side} tables in {out}")
 
 # %%
 tables = {p.stem: pd.read_parquet(p) for p in sorted(out.glob("*.parquet"))}
-print("\n".join(derive.summary_lines(tables)))
+for line in derive.summary_lines(tables):
+    note(run_dir, line)

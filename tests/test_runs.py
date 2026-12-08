@@ -37,3 +37,15 @@ def test_finish_run_records_status(tmp_path, git_repo):
 def test_manifest_round_trip(tmp_path):
     runs.write_manifest(tmp_path, {"cutoff": "2023-10-01"})
     assert runs.read_manifest(tmp_path) == {"cutoff": "2023-10-01"}
+
+
+def test_note_prints_and_appends_to_the_summary(tmp_path, capsys):
+    runs.note(tmp_path, "line one")
+    runs.note(tmp_path, "line two")
+    assert (tmp_path / "summary.md").read_text() == "line one\nline two\n"
+    assert capsys.readouterr().out == "line one\nline two\n"
+
+
+def test_note_without_a_run_dir_only_prints(capsys):
+    runs.note("", "scratch line")
+    assert capsys.readouterr().out == "scratch line\n"

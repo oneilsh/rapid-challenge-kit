@@ -19,9 +19,10 @@ def _make(*args):
     ("score HOLDOUT=h", ["--stage score", "--require-clean", "/organizer/derived/"]),
     ("setup RUNS_DIR=/tmp/x", ["kit.setup_workspace", "--runs-dir=/tmp/x",
                                "set-url --push origin DISABLED", "pre-commit"]),
-    ("deps", ["pip install --user", "papermill", "jupytext", "-e"]),
+    ("deps", ["pip install --user", "papermill", "jupytext", "-e", "grpcio>=1.83"]),
     ("scratch", ["/scratch/"]),
     ("smoke", ["limit_persons=50", "SMOKE PASS", "SMOKE FAIL"]),
+    ("summary STAGE=baseline", ["/runs/baseline/", "summary.md"]),
 ])
 def test_make_targets_expand(target, needles):
     out = _make(*target.split())
@@ -36,7 +37,8 @@ def test_params_reach_the_notebook_runner():
 
 
 @pytest.mark.parametrize("target,var", [("derive", "VERSION"), ("derive-holdout VERSION=h", "TRAIN"),
-                                        ("baseline", "TRAIN"), ("score", "HOLDOUT")])
+                                        ("baseline", "TRAIN"), ("score", "HOLDOUT"),
+                                        ("summary", "STAGE")])
 def test_make_targets_require_their_variables(target, var):
     out = _make(*target.split())
     assert out.returncode != 0 and var in out.stderr

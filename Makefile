@@ -1,4 +1,4 @@
-.PHONY: help setup deps test check-runs-dir derive derive-holdout baseline score scratch smoke
+.PHONY: help setup deps test check-runs-dir derive derive-holdout baseline score scratch smoke summary
 
 # On the Workbench VM (pull-only clone): make setup RUNS_DIR=..., make deps, make smoke.
 # Locally: make test. See README.md and docs/workflow.md.
@@ -30,6 +30,7 @@ help:
 	@echo "  make baseline TRAIN=<v>         - fit the baseline submission -> RUNS_DIR/teams/baseline/<v>/model"
 	@echo "  make score HOLDOUT=<h>          - run + validate + score the baseline (clean clone only)"
 	@echo "  make scratch                    - copy the notebooks to RUNS_DIR/scratch/<time>/ for JupyterLab"
+	@echo "  make summary STAGE=<stage>      - reprint the latest run's key lines (derive, baseline, score, smoke-score, ...)"
 	@echo "Locally:"
 	@echo "  make test                       - unit tests (no BigQuery)"
 
@@ -41,7 +42,7 @@ setup:
 	@echo "Setup done. This clone is pull-only."
 
 deps:
-	python3 -m pip install --user --upgrade "pandas>=2.2" google-cloud-bigquery google-api-core google-cloud-core db-dtypes pyarrow scikit-learn jupytext papermill ipykernel
+	python3 -m pip install --user --upgrade "pandas>=2.2" "grpcio>=1.83" google-cloud-bigquery google-api-core google-cloud-core db-dtypes pyarrow scikit-learn jupytext papermill ipykernel
 	python3 -m pip install --user -e $(REPO_ROOT)
 
 test:
@@ -72,7 +73,12 @@ score: check-runs-dir
 scratch: check-runs-dir
 	@$(ENV) && d="$$RUNS_DIR/scratch/$$(date +%Y%m%d-%H%M%S)" && mkdir -p "$$d" && cp $(NB)/*.py "$$d"/ && echo "Scratch notebooks in $$d: open them in JupyterLab (right-click, Open With, Notebook)."
 
-# The whole pipeline on the lowest 50 person_ids, in RUNS_DIR/smoke/.
+# The latest run of a stage: its folder and key lines.
+summary: check-runs-dir
+	$(call need,STAGE,make summary STAGE=derive (or baseline, score, smoke-score, ...))
+	@$(ENV) && f=$$(ls -1d "$$RUNS_DIR"/runs/$(STAGE)/*/ 2>/dev/null | sort | tail -1) && test -n "$$f" && echo "$$f" && cat "$$f/summary.md"
+
+# The whole pipeline on the lowest 50 diagnosed persons with Fitbit data, in RUNS_DIR/smoke/.
 smoke: check-runs-dir
 	@$(ENV) && ts=$$(date +%Y%m%d-%H%M%S) && S="$$RUNS_DIR/smoke" && ds=$(DS) && \
 	run() { st=$$1; shift; python3 -m kit.notebooks --stage smoke-$$st "$$@" || { echo "SMOKE FAIL: $$st (see the [run] folder above)"; exit 1; }; } && \

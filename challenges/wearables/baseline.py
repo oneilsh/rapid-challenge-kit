@@ -9,7 +9,7 @@ so it is never NaN. A logistic regression on the two features, fit on the train 
 turns them into probabilities. Only days before d are ever read.
 
 Resting heart rate: the first of RHR_CANDIDATES present in the CDR, else none (steps
-only); `find_rhr` says which.
+only); notebook 02 notes which.
 """
 from __future__ import annotations
 
@@ -40,10 +40,7 @@ WHERE table_name IN UNNEST(@tables) AND column_name IN UNNEST(@cols)""",
                            "cols": ("STRING", sorted({c for _, c in RHR_CANDIDATES}))},
                           max_tb=max_tb)
     have = set(zip(found["table_name"], found["column_name"]))
-    rhr = next((c for c in RHR_CANDIDATES if c in have), None)
-    print(f"[baseline] resting heart rate: {'.'.join(rhr) if rhr else 'none (steps only)'}",
-          flush=True)
-    return rhr
+    return next((c for c in RHR_CANDIDATES if c in have), None)
 
 
 def daily_sql(cdr: str, rhr) -> str:
