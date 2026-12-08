@@ -25,6 +25,11 @@ class FakeBQ:
         v = fakes.vocab_answer(q)
         if v is not None:
             return v
+        if "heart_rate_intraday" in q:
+            assert params["pids"][1] == [1, 2]
+            days = [date(2023, 1, 1) + timedelta(i) for i in range(426)]
+            return pd.DataFrame({"person_id": 1, "date": days, "hr_p05": 55.0,
+                                 "hr_day_median": 70.0, "hr_minutes": 900})
         if "INFORMATION_SCHEMA" in q:
             return pd.DataFrame({"table_name": ["activity_summary"], "column_name": ["date"]})
         ends = lambda body: q.rstrip().endswith(body.strip())
@@ -65,7 +70,7 @@ def test_build_train_writes_tables_and_manifest(tmp_path, fake_bq):
     assert d == tmp_path / "runs" / "challenge" / "derived" / "ds" / "t1"
     assert {p.name for p in d.glob("*.parquet")} == {
         "cohort.parquet", "diseases.parquet", "episodes.parquet",
-        "prediction_dates.parquet", "labels.parquet"}
+        "prediction_dates.parquet", "labels.parquet", "daily_heart_rate.parquet"}
     m = read_manifest(d)
     assert m["cutoff"] == "2023-10-01" and m["side"] == "train" and m["cdr"] == "p.ds"
     dis = pd.read_parquet(d / "diseases.parquet")
@@ -134,3 +139,12 @@ def test_summary_lines_print_persons_for_the_cohort_only():
     big = pd.DataFrame({"person_id": range(100), "label": [0, 1] * 50})
     lines = derive.summary_lines({"cohort": big, "labels": big, "episodes": big})
     assert sum("persons" in l for l in lines) == 1 and "persons" in lines[0]
+
+
+def test_holdout_puts_what_a_submission_may_see_in_inputs(tmp_path, fake_bq):
+    _build(tmp_path)
+    h = _build(tmp_path, side="holdout", version="h1", train_version="t1")
+    assert {p.name for p in h.glob("*.parquet")} == {"cohort.parquet", "diseases.parquet",
+                                                     "labels.parquet"}
+    assert {p.name for p in (h / "inputs").glob("*.parquet")} == {
+        "prediction_dates.parquet", "daily_heart_rate.parquet"}

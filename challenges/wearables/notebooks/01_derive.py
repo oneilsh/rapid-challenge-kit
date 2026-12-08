@@ -19,7 +19,8 @@
 # * `side="train"`: what teams get (rows before the cutoff), in
 #   `RUNS_DIR/challenge/derived/<cdr>/<version>/`;
 # * `side="holdout"`: the holdout (organizers only), in
-#   `RUNS_DIR/organizer/derived/<cdr>/<version>/`, extending `train_version`.
+#   `RUNS_DIR/organizer/derived/<cdr>/<version>/`, extending `train_version`; what a
+#   submission may see at scoring time is in its `inputs/` subfolder.
 #
 # Definitions are in `docs/derived-tables.md`. Only masked counts are printed.
 
@@ -55,6 +56,7 @@ out = derive.build_side(
 note(run_dir, f"[derive] {side} tables in {out}")
 
 # %%
-tables = {p.stem: pd.read_parquet(p) for p in sorted(out.glob("*.parquet"))}
+tables = {str(p.relative_to(out).with_suffix("")): pd.read_parquet(p)
+          for p in sorted(out.rglob("*.parquet"))}
 for line in derive.summary_lines(tables):
     note(run_dir, line)

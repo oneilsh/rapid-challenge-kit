@@ -29,7 +29,9 @@ def raw():
                       columns=["person_id", "mondo_id", "disease_name", "first_dx"])
     ep = pd.DataFrame([(1, date(2023, 6, 15), True, False), (1, date(2023, 10, 20), False, True)],
                       columns=["person_id", "episode_start", "is_ed", "is_inpatient"])
-    return derive.Raw(dx=dx, wear=wear, episodes=ep, data_end=end)
+    hr = pd.DataFrame([(p, d, 55.0, 70.0, 900) for p, d in wear.itertuples(index=False)],
+                      columns=["person_id", "date", "hr_p05", "hr_day_median", "hr_minutes"])
+    return derive.Raw(dx=dx, wear=wear, episodes=ep, data_end=end, daily_hr=hr)
 
 
 def _first_dx(raw):
@@ -68,7 +70,8 @@ def test_label_window_is_d_through_d_plus_29(raw):
 
 def test_train_side_never_looks_past_cutoff(raw):
     t = derive.train_tables(raw, CUT)
-    assert set(t) == {"cohort", "diseases", "episodes", "prediction_dates", "labels"}
+    assert set(t) == {"cohort", "diseases", "episodes", "prediction_dates", "labels",
+                      "daily_heart_rate"}
     assert t["prediction_dates"]["prediction_date"].max() <= date(2023, 9, 1)
     assert t["episodes"]["episode_start"].max() < CUT
     assert set(t["cohort"]["person_id"]) == {1}          # person 2 is new after the cutoff
@@ -79,11 +82,13 @@ def test_train_side_never_looks_past_cutoff(raw):
 
 def test_holdout_side_has_new_persons_and_known_flag(raw):
     h = derive.holdout_tables(raw, CUT)
-    assert set(h) == {"cohort", "diseases", "prediction_dates", "labels"}
+    assert set(h) == {"cohort", "diseases", "labels", "inputs/prediction_dates",
+                      "inputs/daily_heart_rate"}
     assert h["cohort"].set_index("person_id")["known"].to_dict() == {1: True, 2: False}
-    assert h["prediction_dates"]["prediction_date"].min() >= CUT
-    assert h["prediction_dates"]["prediction_date"].max() <= date(2024, 3, 2)   # data_end - 29
-    assert list(h["prediction_dates"].columns) == ["person_id", "prediction_date"]
+    hp = h["inputs/prediction_dates"]
+    assert hp["prediction_date"].min() >= CUT
+    assert hp["prediction_date"].max() <= date(2024, 3, 2)   # data_end - 29
+    assert list(hp.columns) == ["person_id", "prediction_date"]
     assert list(h["labels"].columns) == ["person_id", "prediction_date", "label", "wear_days_30"]
     lab = h["labels"].set_index(["person_id", "prediction_date"])["label"]
     assert lab[(1, date(2023, 10, 20))] == 1 and lab[(2, date(2023, 11, 15))] == 0
@@ -94,3 +99,23 @@ def test_tables_use_date_and_int64_types(raw):
     for name, df in t.items():
         assert df["person_id"].dtype == "int64", name
     assert isinstance(t["labels"]["prediction_date"].iloc[0], date)
+
+
+HR_COLS = ["person_id", "date", "hr_p05", "hr_day_median", "hr_minutes"]
+
+
+def test_train_daily_heart_rate_stops_before_the_cutoff(raw):
+    t = derive.train_tables(raw, CUT)["daily_heart_rate"]
+    assert list(t.columns) == HR_COLS
+    assert t["date"].max() < CUT and set(t["person_id"]) == {1}
+
+
+def test_holdout_inputs_carry_heart_rate_after_the_cutoff(raw):
+    h = derive.holdout_tables(raw, CUT)["inputs/daily_heart_rate"]
+    assert list(h.columns) == HR_COLS
+    assert h["date"].max() > CUT and set(h["person_id"]) == {1, 2}
+
+
+def test_tables_work_without_heart_rate_data(raw):
+    raw.daily_hr = raw.daily_hr.iloc[:0]
+    assert derive.train_tables(raw, CUT)["daily_heart_rate"].empty

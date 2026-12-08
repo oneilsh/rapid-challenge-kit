@@ -159,6 +159,23 @@ SELECT person_id, vd AS episode_start, is_ed, is_ip AS is_inpatient
 FROM ev
 WHERE mondo_id = '{ALL}' AND (is_ed OR is_ip)"""
 
+# Per person-day heart rate from the minute-level table, for persons in @pids
+# ARRAY<INT64>. heart_rate_intraday is clustered on person_id: a filter with a constant
+# list (not a JOIN) lets BigQuery read only those persons' blocks (~0.2 TB for the
+# whole cohort, against 2.85 TB for the table; the dry run still reports the latter).
+#   hr_p05         5th percentile of the day's minute readings (a resting-rate stand-in)
+#   hr_day_median  median of readings 08:00-19:59
+#   hr_minutes     minutes with a reading
+DAILY_HR_SELECT = """
+SELECT person_id, CAST(datetime AS DATE) AS date,
+       APPROX_QUANTILES(heart_rate_value, 20)[OFFSET(1)] AS hr_p05,
+       APPROX_QUANTILES(IF(EXTRACT(HOUR FROM datetime) BETWEEN 8 AND 19,
+                           heart_rate_value, NULL), 2)[SAFE_OFFSET(1)] AS hr_day_median,
+       COUNT(*) AS hr_minutes
+FROM `{cdr}.heart_rate_intraday`
+WHERE person_id IN UNNEST(@pids) AND heart_rate_value > 0
+GROUP BY 1, 2"""
+
 # The last real visit date in the CDR (the data's end), ignoring future-dated rows.
 DATA_END_SELECT = """
 SELECT MAX(CAST(visit_start_date AS DATE)) AS data_end

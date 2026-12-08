@@ -15,7 +15,7 @@ Prediction dates inside an ongoing episode are kept.
 from __future__ import annotations
 
 import shutil
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
@@ -35,6 +35,7 @@ CUTOFF = "2023-10-01"
 MIN_WEAR = 14
 LOOKBACK = 30
 HORIZON = 30
+HR_COLS = ["person_id", "date", "hr_p05", "hr_day_median", "hr_minutes"]
 
 
 @dataclass
@@ -43,6 +44,8 @@ class Raw:
     wear: pd.DataFrame      # person_id, d
     episodes: pd.DataFrame  # person_id, episode_start, is_ed, is_inpatient
     data_end: date
+    daily_hr: pd.DataFrame = field(  # HR_COLS: per person-day heart rate
+        default_factory=lambda: pd.DataFrame(columns=HR_COLS))
 
 
 def _as_dates(s: pd.Series) -> pd.Series:
@@ -102,9 +105,11 @@ def _norm(raw: Raw) -> Raw:
     dx = raw.dx.assign(first_dx=_as_dates(raw.dx["first_dx"]))
     wear = raw.wear.assign(d=_as_dates(raw.wear["d"]))
     ep = raw.episodes.assign(episode_start=_as_dates(raw.episodes["episode_start"]))
-    for f in (dx, wear, ep):
+    hr = raw.daily_hr[HR_COLS].assign(date=_as_dates(raw.daily_hr["date"]))
+    for f in (dx, wear, ep, hr):
         f["person_id"] = f["person_id"].astype("int64")
-    return Raw(dx=dx, wear=wear, episodes=ep, data_end=pd.Timestamp(raw.data_end).date())
+    return Raw(dx=dx, wear=wear, episodes=ep, data_end=pd.Timestamp(raw.data_end).date(),
+               daily_hr=hr)
 
 
 def _cohort(dx: pd.DataFrame, wear: pd.DataFrame) -> pd.DataFrame:
@@ -135,10 +140,13 @@ def train_tables(raw: Raw, cutoff: date) -> dict:
     pred = prediction_dates(wear, cohort.set_index("person_id")["first_dx_date"], None,
                             cutoff - timedelta(days=HORIZON))
     labels = add_labels(pred, ep)[["person_id", "prediction_date", "label"]]
+    hr = raw.daily_hr
+    hr = hr[(hr["date"] < cutoff) & hr["person_id"].isin(persons)]
     return {"cohort": cohort, "diseases": _diseases(dx, persons),
             "episodes": ep[["person_id", "episode_start", "is_ed", "is_inpatient"]]
             .reset_index(drop=True),
-            "prediction_dates": pred, "labels": labels}
+            "prediction_dates": pred, "labels": labels,
+            "daily_heart_rate": hr.sort_values(["person_id", "date"]).reset_index(drop=True)}
 
 
 def holdout_tables(raw: Raw, cutoff: date) -> dict:
@@ -151,9 +159,13 @@ def holdout_tables(raw: Raw, cutoff: date) -> dict:
                             cohort.set_index("person_id")["first_dx_date"], cutoff,
                             raw.data_end - timedelta(days=HORIZON - 1))
     labels = add_labels(pred, raw.episodes)
+    hr = raw.daily_hr[raw.daily_hr["person_id"].isin(persons)]
+    # inputs/ holds what a submission may see at scoring time; the rest is organizers'.
     return {"cohort": cohort, "diseases": _diseases(raw.dx, persons),
-            "prediction_dates": pred[["person_id", "prediction_date"]],
-            "labels": labels[["person_id", "prediction_date", "label", "wear_days_30"]]}
+            "labels": labels[["person_id", "prediction_date", "label", "wear_days_30"]],
+            "inputs/prediction_dates": pred[["person_id", "prediction_date"]],
+            "inputs/daily_heart_rate": hr.sort_values(["person_id", "date"])
+            .reset_index(drop=True)}
 
 
 def fetch_raw(client, cdr: str, *, mondo_version: str = MONDO_VERSION, cache_dir: Path,
@@ -174,10 +186,14 @@ def fetch_raw(client, cdr: str, *, mondo_version: str = MONDO_VERSION, cache_dir
     dx["disease_name"] = dx["mondo_id"].map(lambda m: rm.names.get(m, m))
     wear = q(sql.WEAR_SELECT)
     episodes = q(sql.EPISODES_SELECT)
+    pids = sorted(int(p) for p in set(dx["person_id"]))
+    daily_hr = guarded_query(client, sql.DAILY_HR_SELECT.format(cdr=cdr),
+                             {"pids": ("INT64", pids)}, max_tb=max_tb)
     data_end = guarded_query(client, sql.DATA_END_SELECT.format(cdr=cdr),
                              max_tb=max_tb)["data_end"].iloc[0]
     return Raw(dx=dx[["person_id", "mondo_id", "disease_name", "first_dx"]], wear=wear,
-               episodes=episodes, data_end=pd.Timestamp(data_end).date())
+               episodes=episodes, data_end=pd.Timestamp(data_end).date(),
+               daily_hr=daily_hr)
 
 
 def _side_base(runs_dir: Path, side: str, cdr: str) -> Path:
@@ -216,7 +232,9 @@ def build_side(client, cdr: str, *, side: str, cutoff: date, runs_dir: Path, ver
                         max_tb=max_tb, limit_persons=limit_persons, scope=scope)
         tables = (train_tables if side == "train" else holdout_tables)(raw, cutoff)
         for name, df in tables.items():
-            df.to_parquet(d / f"{name}.parquet", index=False)
+            path = d / f"{name}.parquet"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            df.to_parquet(path, index=False)
         write_manifest(d, {
             "side": side, "version": version, "train_version": train_version,
             "cutoff": cutoff.isoformat(), "cdr": cdr, "data_end": raw.data_end.isoformat(),

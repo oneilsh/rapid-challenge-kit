@@ -51,3 +51,12 @@ def test_limit_picks_persons_with_fitbit_data():
     cohort_def = ctes[ctes.index("cohort AS ("):]
     cohort_def = cohort_def[:cohort_def.index("),\n")]
     assert "wear_all" in cohort_def and "@limit_persons" in cohort_def
+
+
+def test_daily_hr_select_filters_on_the_clustering_column():
+    q = sql.DAILY_HR_SELECT.format(cdr="p.ds")
+    sqlglot.parse_one(q, read="bigquery")
+    assert "`p.ds.heart_rate_intraday`" in q and "person_id IN UNNEST(@pids)" in q
+    assert "JOIN" not in q                      # a join would not prune clustered blocks
+    for col in ("hr_p05", "hr_day_median", "hr_minutes", " AS date"):
+        assert col in q
