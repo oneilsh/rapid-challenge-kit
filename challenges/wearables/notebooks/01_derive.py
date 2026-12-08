@@ -29,9 +29,12 @@ side = "train"
 version = ""
 train_version = ""
 cutoff = "2023-10-01"
-limit_persons = 0      # 0 = everyone; N = the lowest N person_ids (smoke runs)
-max_tb = 1.0           # per-query BigQuery budget
-runs_dir = ""          # default: RUNS_DIR from .workspace_env
+# limit_persons: 0 for everyone, or only the lowest N person ids (smoke runs)
+limit_persons = 0
+# max_tb: hard cap per BigQuery query, in TB
+max_tb = 1.0
+# runs_dir: blank for RUNS_DIR from .workspace_env
+runs_dir = ""
 run_dir = ""
 
 # %%

@@ -69,9 +69,14 @@ def main(argv=None) -> int:
               file=sys.stderr)
         return 2
     params = parse_params(args.param)
-    if args.require_clean and runs.git_state(REPO)["dirty"]:
-        print(f"{REPO} has uncommitted changes; {args.stage} needs a clean clone",
-              file=sys.stderr)
+    state = runs.git_state(REPO) if args.require_clean else None
+    if state and state["dirty"]:
+        changes = state.get("changes", [])
+        print(f"{REPO} has uncommitted changes; {args.stage} needs a clean clone. "
+              f"git status --porcelain:\n  " + "\n  ".join(changes[:20])
+              + ("\n  ..." if len(changes) > 20 else "")
+              + "\nRemove them, or `git checkout -- <file>` for edits (this clone is "
+              "pull-only).", file=sys.stderr)
         return 3
     # Library FutureWarnings (e.g. google-api-core's grpcio notice) bury the output that
     # matters; the kernel inherits this.

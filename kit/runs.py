@@ -25,11 +25,13 @@ def _now() -> str:
 
 
 def git_state(repo: Path) -> dict:
-    """{"commit": short sha, "dirty": uncommitted changes to tracked or untracked files}."""
+    """{"commit": short sha, "dirty": any change to tracked files or any untracked,
+    not-ignored file, "changes": those `git status --porcelain` lines}."""
     git = lambda *a: subprocess.run(["git", *a], cwd=repo, check=True,
-                                    capture_output=True, text=True).stdout.strip()
-    return {"commit": git("rev-parse", "--short", "HEAD"),
-            "dirty": bool(git("status", "--porcelain"))}
+                                    capture_output=True, text=True).stdout
+    changes = [l for l in git("status", "--porcelain").splitlines() if l.strip()]
+    return {"commit": git("rev-parse", "--short", "HEAD").strip(),
+            "dirty": bool(changes), "changes": changes}
 
 
 def _versions() -> dict:
@@ -49,7 +51,8 @@ def new_run(runs_dir: Path, stage: str, params: dict, repo: Path) -> Path:
     d = Path(runs_dir) / "runs" / stage / f"{stamp}-{state['commit']}"
     d.mkdir(parents=True)
     (d / RUN_JSON).write_text(json.dumps(
-        {"stage": stage, "params": params, **state, "started": _now(),
+        {"stage": stage, "params": params, "commit": state["commit"],
+         "dirty": state["dirty"], "changes": state.get("changes", []), "started": _now(),
          "versions": _versions()}, indent=2, default=str))
     return d
 

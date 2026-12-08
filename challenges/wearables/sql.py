@@ -161,8 +161,8 @@ WHERE mondo_id = '{ALL}' AND (is_ed OR is_ip)"""
 
 # Per person-day heart rate from the minute-level table, for persons in @pids
 # ARRAY<INT64>. heart_rate_intraday is clustered on person_id: a filter with a constant
-# list (not a JOIN) lets BigQuery read only those persons' blocks (~0.2 TB for the
-# whole cohort, against 2.85 TB for the table; the dry run still reports the latter).
+# list (not a JOIN) lets BigQuery read only those persons' blocks (0.23 TB for the
+# whole cohort on V9, against 2.85 TB for the table; the dry run reflects this).
 #   hr_p05         5th percentile of the day's minute readings (a resting-rate stand-in)
 #   hr_day_median  median of readings 08:00-19:59
 #   hr_minutes     minutes with a reading

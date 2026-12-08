@@ -49,3 +49,14 @@ def test_note_prints_and_appends_to_the_summary(tmp_path, capsys):
 def test_note_without_a_run_dir_only_prints(capsys):
     runs.note("", "scratch line")
     assert capsys.readouterr().out == "scratch line\n"
+
+
+def test_git_state_lists_changes(git_repo):
+    (git_repo / "new.txt").write_text("x")
+    assert runs.git_state(git_repo)["changes"] == ["?? new.txt"]
+
+
+def test_gitignore_covers_jupyter_and_pip_leftovers():
+    from pathlib import Path
+    ignore = (Path(__file__).parents[1] / ".gitignore").read_text().splitlines()
+    assert ".ipynb_checkpoints/" in ignore and "build/" in ignore

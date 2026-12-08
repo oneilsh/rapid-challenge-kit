@@ -42,7 +42,7 @@ would show teams), the holdout later (what V10 would add).
   for resting heart rate, which the CDR's Fitbit tables don't have); `hr_day_median`,
   the median of readings from 08:00 to 19:59; `hr_minutes`, minutes with a reading.
   The table is 2.85 TB but clustered on person_id; filtering on the cohort's ids reads
-  about 0.2 TB, so organizers build this once per version and teams need not scan it.
+  0.23 TB (V9), so organizers build this once per version and teams need not scan it.
 - **Cutoff.** 2023-10-01, the V8 data cutoff.
   - Train: rows dated before the cutoff only; persons diagnosed and wearing before it;
     prediction dates up to cutoff − 30 days, so no label looks past it.
