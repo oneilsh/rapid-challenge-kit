@@ -13,22 +13,22 @@
 # %% [markdown]
 # # 02 · Baseline submission (a fake team)
 #
-# The personal-baseline heuristic, written the way a team would submit it. It reads only
-# the train-side tables and the CDR.
+# The personal-baseline heuristic, written the way a team would submit it. It reads the
+# tables organizers give it and the CDR (daily steps).
 #
-# * `mode="train"`: fit the calibration on the train labels (`derived` = a train version
-#   folder) and save `model.json` to `model_dir`.
-# * `mode="predict"`: for each row of `prediction_dates` (person_id, prediction_date),
-#   write `output` with exactly person_id, prediction_date, probability. This is what the
-#   organizers run at scoring time.
+# * `mode="train"`: fit the calibration on a train version folder (`derived`: its
+#   labels and daily_heart_rate) and save `model.json` to `model_dir`.
+# * `mode="predict"`: for each row of `inputs/prediction_dates.parquet`, write `output`
+#   with exactly person_id, prediction_date, probability, using `inputs/daily_heart_rate`.
+#   This is what the organizers run at scoring time.
 #
 # The interface is in `docs/submission-format.md`. Only masked counts are printed.
 
 # %% tags=["parameters"]
 mode = "predict"
 derived = ""            # train version folder (train mode)
+inputs = ""             # folder with prediction_dates.parquet, daily_heart_rate.parquet (predict)
 model_dir = ""
-prediction_dates = ""   # Parquet: person_id, prediction_date (predict mode)
 output = ""             # Parquet to write (predict mode)
 cdr = ""                # default: WORKSPACE_CDR
 max_tb = 1.0
@@ -54,27 +54,26 @@ assert model_dir, "set model_dir"
 if mode == "train":
     assert derived, "set derived (a train version folder)"
     labels = pd.read_parquet(Path(derived) / "labels.parquet")
-    rhr = baseline.find_rhr(client, cdr, max_tb)
-    note(run_dir, f"[baseline] resting heart rate: {'.'.join(rhr) if rhr else 'none (steps only)'}")
-    daily = baseline.fetch_daily(client, cdr, labels["person_id"], rhr, max_tb)
-    feats = baseline.features(daily, labels)
+    hr = pd.read_parquet(Path(derived) / "daily_heart_rate.parquet")
+    steps = baseline.fetch_steps(client, cdr, labels["person_id"], max_tb)
+    feats = baseline.features(baseline.daily_inputs(steps, hr), labels)
     model = baseline.fit(feats, labels)
-    baseline.save_model(model, Path(model_dir), {"rhr": list(rhr) if rhr else None,
+    baseline.save_model(model, Path(model_dir), {"rhr": "daily_heart_rate.hr_p05",
                                                  "derived": str(derived)})
     note(run_dir, f"[baseline] fit on {cell(len(labels))} person-days, "
-          f"{cell(labels['person_id'].nunique())} persons, "
-          f"{cell(int(labels['label'].sum()))} positive")
-    note(run_dir, f"[baseline] coefficients {dict(zip(baseline.FEATURES, model.coef_[0].round(3)))}, "
-          f"intercept {model.intercept_[0]:.3f}; model in {model_dir}")
+                  f"{cell(int(labels['label'].sum()))} positive")
+    coefs = ", ".join(f"{f} {c:+.3f}" for f, c in zip(baseline.FEATURES, model.coef_[0]))
+    note(run_dir, f"[baseline] coefficients: {coefs}; intercept {model.intercept_[0]:+.3f}")
+    note(run_dir, f"[baseline] model in {model_dir}")
 
 # %%
 if mode == "predict":
-    assert prediction_dates and output, "set prediction_dates and output"
-    dates = pd.read_parquet(prediction_dates)
+    assert inputs and output, "set inputs and output"
+    dates = pd.read_parquet(Path(inputs) / "prediction_dates.parquet")
+    hr = pd.read_parquet(Path(inputs) / "daily_heart_rate.parquet")
     model, meta = baseline.load_model(Path(model_dir))
-    rhr = tuple(meta["rhr"]) if meta.get("rhr") else None
-    daily = baseline.fetch_daily(client, cdr, dates["person_id"], rhr, max_tb)
-    pred = baseline.predict(model, baseline.features(daily, dates))
+    steps = baseline.fetch_steps(client, cdr, dates["person_id"], max_tb)
+    pred = baseline.predict(model, baseline.features(baseline.daily_inputs(steps, hr), dates))
     Path(output).parent.mkdir(parents=True, exist_ok=True)
     pred.to_parquet(output, index=False)
     note(run_dir, f"[baseline] wrote {cell(len(pred))} predictions to {output}")

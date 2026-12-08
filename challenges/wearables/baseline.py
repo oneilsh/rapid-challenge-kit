@@ -8,8 +8,9 @@ week has fewer than 3 days of data, the baseline fewer than 14, or the baseline 
 so it is never NaN. A logistic regression on the two features, fit on the train labels,
 turns them into probabilities. Only days before d are ever read.
 
-Resting heart rate: the first of RHR_CANDIDATES present in the CDR, else none (steps
-only); notebook 02 notes which.
+Inputs: daily steps from activity_summary, and resting heart rate as the organizers'
+daily_heart_rate.hr_p05 (5th percentile of the day's minute readings; the CDR's Fitbit
+tables have no resting-heart-rate column).
 """
 from __future__ import annotations
 
@@ -24,51 +25,39 @@ from kit.aou import guarded_query
 
 FEATURES = ["rhr_delta", "steps_delta"]
 KEYS = ["person_id", "prediction_date"]
-RHR_CANDIDATES = (("activity_summary", "resting_heart_rate"),
-                  ("heart_rate_summary", "resting_heart_rate"))
 WEEK = (7, 1)        # days before d: d-7 .. d-1
 BASE = (67, 8)       # d-67 .. d-8
 MIN_WEEK, MIN_BASE = 3, 14
 
 
-def find_rhr(client, cdr: str, max_tb: float = 1.0):
-    """(table, column) of the first resting-heart-rate candidate in the CDR, or None."""
-    found = guarded_query(client, f"""
-SELECT table_name, column_name FROM `{cdr}.INFORMATION_SCHEMA.COLUMNS`
-WHERE table_name IN UNNEST(@tables) AND column_name IN UNNEST(@cols)""",
-                          {"tables": ("STRING", [t for t, _ in RHR_CANDIDATES]),
-                           "cols": ("STRING", sorted({c for _, c in RHR_CANDIDATES}))},
-                          max_tb=max_tb)
-    have = set(zip(found["table_name"], found["column_name"]))
-    return next((c for c in RHR_CANDIDATES if c in have), None)
+def steps_sql(cdr: str) -> str:
+    """(person_id, d, steps) per day for the persons in @pids ARRAY<INT64>."""
+    return f"""
+SELECT a.person_id, CAST(a.date AS DATE) AS d, SUM(a.steps) AS steps
+FROM `{cdr}.activity_summary` a
+WHERE a.person_id IN UNNEST(@pids)
+GROUP BY 1, 2"""
 
 
-def daily_sql(cdr: str, rhr) -> str:
-    """(person_id, d, steps, rhr) per day for the persons in @pids ARRAY<INT64>."""
-    st = f"""
-WITH p AS (SELECT pid AS person_id FROM UNNEST(@pids) AS pid),
-st AS (
-  SELECT a.person_id, CAST(a.date AS DATE) AS d, SUM(a.steps) AS steps
-  FROM `{cdr}.activity_summary` a JOIN p ON a.person_id = p.person_id
-  GROUP BY 1, 2)"""
-    if rhr is None:
-        return st + "\nSELECT person_id, d, steps, CAST(NULL AS FLOAT64) AS rhr FROM st"
-    table, col = rhr
-    return st + f""",
-hr AS (
-  SELECT t.person_id, CAST(t.date AS DATE) AS d, AVG(t.{col}) AS rhr
-  FROM `{cdr}.{table}` t JOIN p ON t.person_id = p.person_id
-  WHERE t.{col} > 0
-  GROUP BY 1, 2)
-SELECT COALESCE(st.person_id, hr.person_id) AS person_id, COALESCE(st.d, hr.d) AS d,
-       st.steps, hr.rhr
-FROM st FULL OUTER JOIN hr ON st.person_id = hr.person_id AND st.d = hr.d"""
-
-
-def fetch_daily(client, cdr: str, person_ids, rhr, max_tb: float = 1.0) -> pd.DataFrame:
-    return guarded_query(client, daily_sql(cdr, rhr),
+def fetch_steps(client, cdr: str, person_ids, max_tb: float = 1.0) -> pd.DataFrame:
+    return guarded_query(client, steps_sql(cdr),
                          {"pids": ("INT64", sorted(int(p) for p in set(person_ids)))},
                          max_tb=max_tb)
+
+
+def daily_inputs(steps: pd.DataFrame, daily_hr: pd.DataFrame) -> pd.DataFrame:
+    """(person_id, d, steps, rhr) per person-day with either: steps from
+    activity_summary, rhr = the organizers' daily_heart_rate.hr_p05."""
+    hr = (daily_hr[["person_id", "date", "hr_p05"]]
+          .rename(columns={"date": "d", "hr_p05": "rhr"}).copy())
+    st = steps[["person_id", "d", "steps"]].copy()
+    for f in (st, hr):
+        f["d"] = pd.to_datetime(f["d"]).dt.date
+        f["person_id"] = f["person_id"].astype("int64")
+    out = st.merge(hr, on=["person_id", "d"], how="outer")
+    for c in ("steps", "rhr"):
+        out[c] = pd.to_numeric(out[c], errors="coerce").astype("float64")
+    return out[["person_id", "d", "steps", "rhr"]]
 
 
 def _deltas(x: np.ndarray, i: np.ndarray) -> np.ndarray:

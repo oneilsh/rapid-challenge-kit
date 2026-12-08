@@ -17,8 +17,8 @@
 # against the holdout labels:
 #
 # 1. install the submission's `requirements.txt` (`pip install --user`);
-# 2. run its notebook in predict mode into `run_dir/submission/`, writing
-#    `run_dir/predictions.parquet`;
+# 2. run its notebook in predict mode into `run_dir/submission/`, handing it only the
+#    holdout's `inputs/` folder, and writing `run_dir/predictions.parquet`;
 # 3. validate the predictions (`kit.validate`);
 # 4. write `run_dir/score-report.md` (counts masked) and print it.
 #
@@ -63,20 +63,19 @@ subprocess.run([sys.executable, "-m", "pip", "install", "--user", "-q", "-r",
                 str(requirements)], check=True)
 predictions = run_dir / "predictions.parquet"
 run_notebook(submission_nb, run_dir / "submission", {
-    "mode": "predict", "model_dir": str(model_dir),
-    "prediction_dates": str(holdout / "prediction_dates.parquet"),
+    "mode": "predict", "model_dir": str(model_dir), "inputs": str(holdout / "inputs"),
     "output": str(predictions), "max_tb": max_tb,
     "run_dir": str(run_dir / "submission")})
 
 # %%
 pred = validate_predictions(pd.read_parquet(predictions),
-                            pd.read_parquet(holdout / "prediction_dates.parquet"))
+                            pd.read_parquet(holdout / "inputs" / "prediction_dates.parquet"))
 report = score.score_report(pred, pd.read_parquet(holdout / "labels.parquet"),
                             pd.read_parquet(holdout / "diseases.parquet"))
 run = json.loads((run_dir / "run.json").read_text()) if (run_dir / "run.json").exists() else {}
 header = (f"# Score report\n\n- holdout: `{manifest['version']}` (train "
           f"`{manifest['train_version']}`, cutoff {manifest['cutoff']}, CDR "
           f"`{manifest['cdr'].split('.')[-1]}`)\n- submission: `{submission_nb.name}`, model "
-          f"`{Path(model_dir).name}`\n- commit: `{run.get('commit', '?')}`\n\n")
+          f"`{Path(model_dir).parent.name}/{Path(model_dir).name}`\n- commit: `{run.get('commit', '?')}`\n\n")
 (run_dir / "score-report.md").write_text(header + report)
 note(run_dir, header + report)

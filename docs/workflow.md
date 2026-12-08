@@ -72,6 +72,9 @@ the run tests the plumbing.
 
 ## Costs
 
-Every query is dry-run first. A stage stops if one query would scan more than `max_tb`
-(default 1.0 TB). Raise it for one stage with `PARAMS='-p max_tb=2'`, e.g.
+Every query carries a hard cap, `max_tb` (default 1.0 TB): BigQuery's
+`maximum_bytes_billed`, so a query that would bill more fails without being charged. The
+dry run printed before each query is only an upper bound: on a table clustered by
+person_id (e.g. `heart_rate_intraday`, 2.85 TB) it reports the whole table even when a
+filter on our cohort reads a small part (about 0.2 TB). Raise it for one stage with `PARAMS='-p max_tb=2'`, e.g.
 `make derive VERSION=v PARAMS='-p max_tb=2'`.

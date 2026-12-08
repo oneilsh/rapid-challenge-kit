@@ -85,23 +85,31 @@ def test_fit_with_one_class_gives_finite_probabilities():
     assert np.isfinite(p).all() and (p < 0.05).all()
 
 
-def test_daily_sql_parses_with_and_without_rhr():
+def test_steps_sql_parses_and_filters_by_constant_list():
     sqlglot = pytest.importorskip("sqlglot")
-    for rhr in (None, ("activity_summary", "resting_heart_rate"),
-                ("heart_rate_summary", "resting_heart_rate")):
-        q = baseline.daily_sql("p.ds", rhr)
-        sqlglot.parse_one(q, read="bigquery")
-        assert "@pids" in q and " IN (" not in q
+    q = baseline.steps_sql("p.ds")
+    sqlglot.parse_one(q, read="bigquery")
+    assert "`p.ds.activity_summary`" in q and "@pids" in q
 
 
-def test_find_rhr_picks_the_first_candidate_present(monkeypatch):
-    seen = pd.DataFrame({"table_name": ["heart_rate_summary"],
-                         "column_name": ["resting_heart_rate"]})
-    monkeypatch.setattr(baseline, "guarded_query", lambda c, s, p=None, *, max_tb=1.0: seen)
-    assert baseline.find_rhr(object(), "p.ds") == ("heart_rate_summary", "resting_heart_rate")
-    monkeypatch.setattr(baseline, "guarded_query",
-                        lambda c, s, p=None, *, max_tb=1.0: seen.iloc[:0])
-    assert baseline.find_rhr(object(), "p.ds") is None
+def test_daily_inputs_join_steps_and_heart_rate():
+    steps = pd.DataFrame({"person_id": [1, 1], "d": [date(2023, 1, 1), date(2023, 1, 2)],
+                          "steps": [1000, 2000]})
+    hr = pd.DataFrame({"person_id": [1, 1], "date": [date(2023, 1, 2), date(2023, 1, 3)],
+                       "hr_p05": [55.0, 56.0], "hr_day_median": [70.0, 71.0],
+                       "hr_minutes": [900, 800]})
+    d = baseline.daily_inputs(steps, hr).sort_values("d").reset_index(drop=True)
+    assert list(d.columns) == ["person_id", "d", "steps", "rhr"]
+    assert d["d"].tolist() == [date(2023, 1, 1), date(2023, 1, 2), date(2023, 1, 3)]
+    assert d["rhr"].tolist()[1:] == [55.0, 56.0] and np.isnan(d["rhr"].iloc[0])
+    assert np.isnan(d["steps"].iloc[2])
+
+
+def test_daily_inputs_without_heart_rate():
+    steps = pd.DataFrame({"person_id": [1], "d": [date(2023, 1, 1)], "steps": [1000]})
+    hr = pd.DataFrame(columns=["person_id", "date", "hr_p05", "hr_day_median", "hr_minutes"])
+    d = baseline.daily_inputs(steps, hr)
+    assert len(d) == 1 and np.isnan(d["rhr"].iloc[0])
 
 
 def test_features_accept_nullable_bigquery_types():

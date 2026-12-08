@@ -8,7 +8,8 @@ format; this is the first cut.
 
 - **An entry notebook** (jupytext `.py` or `.ipynb`) with a `parameters` cell taking:
   - `mode`: `"predict"` at scoring time (the baseline also has `"train"`);
-  - `prediction_dates`: path to a Parquet table of person_id, prediction_date;
+  - `inputs`: a folder with `prediction_dates.parquet` (person_id, prediction_date) and
+    the organizer tables a submission may use (`daily_heart_rate.parquet`);
   - `output`: path to write the predictions;
   - `model_dir`: the folder holding its model files;
   - `cdr`: the CDR to query (default: the workspace's);
@@ -30,16 +31,11 @@ data types.
 
 ## The baseline's inputs
 
-- Steps: `activity_summary.steps`, summed per person-day.
-- Resting heart rate: the first of `activity_summary.resting_heart_rate` and
-  `heart_rate_summary.resting_heart_rate` that exists in the CDR (values above 0),
-  averaged per person-day. If neither exists the baseline runs on steps alone, and
-  `make baseline` prints `[baseline] resting heart rate: none (steps only)`. Note that
-  `heart_rate_summary`'s min and max columns are Fitbit zone limits, not measured heart
-  rates, so they can't stand in. The proposal's fallback, a median daytime heart rate
-  from `heart_rate_minute_level`, is large to scan and waits until the first run shows
-  whether it's needed.
-- The column chosen at training is saved in `model.json` and reused at scoring.
+- Steps: `activity_summary.steps`, summed per person-day (queried by the submission).
+- Resting heart rate: `daily_heart_rate.hr_p05` from the organizers' tables (train
+  version folder when training, `inputs/` when scoring). The CDR's Fitbit tables have no
+  resting-heart-rate column, and `heart_rate_summary`'s min and max are Fitbit zone
+  limits, not measured rates.
 
 ## Output
 
@@ -62,7 +58,8 @@ Dates given as strings or timestamps are accepted and normalized.
 `03_score.py` (`make score HOLDOUT=<version>`, clean clone only):
 
 1. installs the submission's requirements;
-2. runs it in predict mode on the holdout `prediction_dates` into `run_dir/submission/`;
+2. runs it in predict mode with the holdout's `inputs/` folder (never the labels) into
+   `run_dir/submission/`;
 3. validates `run_dir/predictions.parquet`;
 4. writes `run_dir/score-report.md`, which contains:
    - pooled AUPRC with a 95% interval from 1,000 resamples of persons;

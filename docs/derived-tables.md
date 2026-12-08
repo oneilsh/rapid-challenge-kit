@@ -9,6 +9,7 @@ derive-holdout`), logic in `challenges/wearables/derive.py` and `sql.py`.
 |---|---|---|
 | train | `RUNS_DIR/challenge/derived/<cdr dataset>/<version>/` | teams |
 | holdout | `RUNS_DIR/organizer/derived/<cdr dataset>/<version>/` | organizers only |
+| holdout inputs | `.../<version>/inputs/` | the submission, at scoring time |
 
 Each version folder holds one `<table>.parquet` per table and a `manifest.json`: side,
 version, the train version a holdout extends, cutoff, CDR, data end, commit, Mondo
@@ -36,6 +37,12 @@ would show teams), the holdout later (what V10 would add).
 - **Prediction date.** A day strictly after the first diagnosis with at least 14 Fitbit
   days in the 30 days before it (d−30 … d−1). Dates inside an ongoing episode are kept.
 - **Label.** 1 if an episode starts on days d … d+29.
+- **Daily heart rate.** From the minute-level `heart_rate_intraday` (readings above 0),
+  per person and day: `hr_p05`, the 5th percentile of the day's readings (a stand-in
+  for resting heart rate, which the CDR's Fitbit tables don't have); `hr_day_median`,
+  the median of readings from 08:00 to 19:59; `hr_minutes`, minutes with a reading.
+  The table is 2.85 TB but clustered on person_id; filtering on the cohort's ids reads
+  about 0.2 TB, so organizers build this once per version and teams need not scan it.
 - **Cutoff.** 2023-10-01, the V8 data cutoff.
   - Train: rows dated before the cutoff only; persons diagnosed and wearing before it;
     prediction dates up to cutoff − 30 days, so no label looks past it.
@@ -51,10 +58,12 @@ would show teams), the holdout later (what V10 would add).
 | `episodes` | train | episode | person_id, episode_start, is_ed, is_inpatient |
 | `prediction_dates` | train | person-day | person_id, prediction_date, wear_days_30 |
 | `labels` | train | person-day | person_id, prediction_date, label |
+| `daily_heart_rate` | train | person-day | person_id, date, hr_p05, hr_day_median, hr_minutes (days before the cutoff) |
 | `cohort` | holdout | person | person_id, first_dx_date, first_fitbit_date, known |
 | `diseases` | holdout | person × disease | as train |
-| `prediction_dates` | holdout | person-day | person_id, prediction_date |
 | `labels` | holdout | person-day | person_id, prediction_date, label, wear_days_30 |
+| `inputs/prediction_dates` | holdout | person-day | person_id, prediction_date |
+| `inputs/daily_heart_rate` | holdout | person-day | as train, all days |
 
 `known` = diagnosed and wearing before the cutoff (would have been in the earlier
 release). Dates are Parquet `date32`; person_id is int64.

@@ -33,12 +33,16 @@ def test_derive_baseline_validate_score(tmp_path, monkeypatch):
                              train_version="t1", **kw)
 
     labels = pd.read_parquet(train / "labels.parquet")
-    model = baseline.fit(baseline.features(_daily([1, 2]), labels), labels)
+    steps = _daily([1, 2]).drop(columns="rhr")
+    daily = baseline.daily_inputs(steps, pd.read_parquet(train / "daily_heart_rate.parquet"))
+    assert daily["rhr"].notna().any()
+    model = baseline.fit(baseline.features(daily, labels), labels)
     baseline.save_model(model, tmp_path / "model", {"rhr": None})
 
     dates = pd.read_parquet(hold / "inputs" / "prediction_dates.parquet")
     m, _ = baseline.load_model(tmp_path / "model")
-    pred = baseline.predict(m, baseline.features(_daily([1, 2]), dates))
+    hr = pd.read_parquet(hold / "inputs" / "daily_heart_rate.parquet")
+    pred = baseline.predict(m, baseline.features(baseline.daily_inputs(steps, hr), dates))
     pred.to_parquet(tmp_path / "pred.parquet", index=False)
 
     ok = validate_predictions(pd.read_parquet(tmp_path / "pred.parquet"), dates)
