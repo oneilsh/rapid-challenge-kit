@@ -66,14 +66,19 @@ def bq_client(billing_project: str):
     return bigquery.Client(project=billing_project)
 
 
-def query(client, sql: str, params: dict | None = None):
+def query(client, sql: str, params: dict | None = None, *,
+          max_bytes_billed: int | None = None):
     """Run `sql` and return a pandas DataFrame. `params` maps name -> (type, value);
-    a list/tuple value becomes an ARRAY<type> parameter, anything else a scalar."""
+    a list/tuple value becomes an ARRAY<type> parameter, anything else a scalar. With
+    `max_bytes_billed`, BigQuery fails the query (uncharged) if it would bill more."""
     from google.cloud import bigquery
     qp = [bigquery.ArrayQueryParameter(k, t, list(v)) if isinstance(v, (list, tuple))
           else bigquery.ScalarQueryParameter(k, t, v)
           for k, (t, v) in (params or {}).items()]
-    job = client.query(sql, job_config=bigquery.QueryJobConfig(query_parameters=qp))
+    cfg = bigquery.QueryJobConfig(query_parameters=qp)
+    if max_bytes_billed is not None:
+        cfg.maximum_bytes_billed = int(max_bytes_billed)
+    job = client.query(sql, job_config=cfg)
     return job.result().to_dataframe()
 
 
@@ -90,11 +95,10 @@ def dry_run_bytes(client, sql: str, params: dict | None = None) -> int:
 
 def guarded_query(client, sql: str, params: dict | None = None, *,
                   max_tb: float = 1.0):
-    """`query`, after a dry run: refuse (SystemExit) if BigQuery would bill more than
-    `max_tb` terabytes for it."""
+    """`query` with a hard cost cap: BigQuery fails it, uncharged, if it would bill more
+    than `max_tb` terabytes. The dry run is printed as an upper bound only: it reports a
+    clustered table's full size even when a filter on the clustering column (e.g.
+    person_id IN UNNEST(@pids) on heart_rate_intraday) reads a small part of it."""
     tb = dry_run_bytes(client, sql, params) / 1e12
-    sys.stderr.write(f"[bq] dry run: {tb:.2f} TB\n")
-    if tb > max_tb:
-        raise SystemExit(f"[bq] query would scan {tb:.2f} TB, over the {max_tb:.2f} TB "
-                         "budget (raise max_tb to allow it)")
-    return query(client, sql, params)
+    sys.stderr.write(f"[bq] dry run (upper bound): {tb:.2f} TB; cap {max_tb:.2f} TB\n")
+    return query(client, sql, params, max_bytes_billed=int(max_tb * 1e12))

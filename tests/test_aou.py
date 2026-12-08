@@ -5,17 +5,42 @@ import pytest
 from kit import aou
 
 
-def test_guarded_query_refuses_over_budget(monkeypatch):
-    monkeypatch.setattr(aou, "dry_run_bytes", lambda c, s, p=None: int(2.5e12))
-    monkeypatch.setattr(aou, "query", lambda c, s, p=None: pytest.fail("ran"))
-    with pytest.raises(SystemExit, match="2.50 TB"):
-        aou.guarded_query(object(), "SELECT 1", max_tb=1.0)
+def test_guarded_query_caps_bytes_billed_instead_of_refusing(monkeypatch, capsys):
+    """Dry runs report a clustered table's full size, so they can't refuse: BigQuery's
+    maximum_bytes_billed is the hard cap (a query over it fails, uncharged)."""
+    seen = {}
+    monkeypatch.setattr(aou, "dry_run_bytes", lambda c, s, p=None: int(2.85e12))
+
+    def fake_query(c, s, p=None, *, max_bytes_billed=None):
+        seen["cap"] = max_bytes_billed
+        return pd.DataFrame({"x": [1]})
+
+    monkeypatch.setattr(aou, "query", fake_query)
+    assert aou.guarded_query(object(), "SELECT 1", max_tb=1.0)["x"].tolist() == [1]
+    assert seen["cap"] == int(1e12)
+    assert "2.85 TB" in capsys.readouterr().err
 
 
-def test_guarded_query_runs_under_budget(monkeypatch):
-    monkeypatch.setattr(aou, "dry_run_bytes", lambda c, s, p=None: int(1e9))
-    monkeypatch.setattr(aou, "query", lambda c, s, p=None: pd.DataFrame({"x": [1]}))
-    assert aou.guarded_query(object(), "SELECT 1")["x"].tolist() == [1]
+def test_query_sets_the_cap_on_the_job():
+    pytest.importorskip("google.cloud.bigquery")
+    seen = {}
+
+    class Job:
+        def result(self):
+            class R:
+                def to_dataframe(self):
+                    return pd.DataFrame({"x": [1]})
+            return R()
+
+    class Client:
+        def query(self, sql, job_config):
+            seen["cfg"] = job_config
+            return Job()
+
+    aou.query(Client(), "SELECT @n", {"n": ("INT64", 1)}, max_bytes_billed=123)
+    assert seen["cfg"].maximum_bytes_billed == 123
+    aou.query(Client(), "SELECT 1")
+    assert seen["cfg"].maximum_bytes_billed is None
 
 
 def test_workspace_env_falls_back_to_the_env_file(tmp_path, monkeypatch):

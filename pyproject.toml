@@ -8,7 +8,14 @@ requires-python = ">=3.10"
 dependencies = ["pandas>=2.2", "pyarrow", "scikit-learn"]
 
 [dependency-groups]
-dev = ["pytest", "sqlglot", "jupytext", "papermill", "ipykernel"]
+dev = [
+    "pytest",
+ "sqlglot",
+ "jupytext",
+ "papermill",
+ "ipykernel",
+ "google-cloud-bigquery>=3.47.0",
+]
 
 [build-system]
 requires = ["setuptools>=61"]
